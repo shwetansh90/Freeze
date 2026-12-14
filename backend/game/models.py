@@ -21,6 +21,7 @@ class Participant(models.Model):
     game = models.ForeignKey(Game, on_delete=models.CASCADE, related_name='players')
     player_id = models.CharField(max_length=16)
     secret = models.CharField(max_length=64)  # proves a reconnect is the same phone
+    connection = models.CharField(max_length=100, blank=True)  # the socket in use now
     name = models.CharField(max_length=40)
     role = models.CharField(max_length=6, choices=ROLES, default='runner')
     coins = models.PositiveIntegerField(default=0)

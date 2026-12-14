@@ -13,20 +13,22 @@ class Refused(Exception):
 
 
 @transaction.atomic
-def join(code, player_id, secret, name):
+def join(code, player_id, secret, name, connection):
     game, _ = Game.objects.get_or_create(code=code)
     seat = game.players.filter(player_id=player_id).first()
     if seat:
         if seat.secret != secret:
             raise Refused('That player is already taken.')
-        seat.name = name
-        seat.save(update_fields=['name'])
+        seat.connection = connection
+        if not game.started_at:
+            seat.name = name
+        seat.save(update_fields=['name', 'connection'])
         return
     if game.started_at:
         raise Refused('That game has already started.')
     if game.players.count() >= MAX_PLAYERS:
         raise Refused('That game is full.')
-    Participant.objects.create(game=game, player_id=player_id, secret=secret, name=name)
+    Participant.objects.create(game=game, player_id=player_id, secret=secret, name=name, connection=connection)
 
 
 @transaction.atomic
@@ -59,5 +61,10 @@ def finish(code, winner):
         winner=winner, ended_at=timezone.now())
 
 
-def leave_lobby(code, player_id):
-    Participant.objects.filter(game__code=code, game__started_at__isnull=True, player_id=player_id).delete()
+def leave(code, player_id, connection):
+    """False if the player has already reconnected on another socket."""
+    seat = Participant.objects.filter(game__code=code, player_id=player_id, connection=connection)
+    if not seat.exists():
+        return False
+    seat.filter(game__started_at__isnull=True).delete()
+    return True

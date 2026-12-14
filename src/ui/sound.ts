@@ -1,7 +1,15 @@
-// Short synthesised cues, so the game needs no audio files.
+// Short synthesised cues, so the game needs no audio files. Android phones also vibrate.
 import type { GameEvent } from '../engine/session';
 
 let audio: AudioContext | undefined;
+let muted = localStorage.getItem('blink:muted') === '1';
+
+export const isMuted = () => muted;
+export function toggleMuted() {
+  muted = !muted;
+  localStorage.setItem('blink:muted', muted ? '1' : '0');
+  return muted;
+}
 
 /** Call from a tap so browsers allow sound. */
 export function unlockSound() {
@@ -18,9 +26,12 @@ const TUNES: Record<GameEvent, number[]> = {
   near: [240, 240],
   over: [440, 550, 660, 880],
 };
+const BUZZ: Partial<Record<GameEvent, number | number[]>> = { caught: [200, 80, 200], near: [60, 60, 60], blink: 150, hidden: 30 };
 
 export function play(event: GameEvent) {
-  if (!audio) return;
+  const buzz = BUZZ[event];
+  if (buzz) navigator.vibrate?.(buzz);
+  if (!audio || muted) return;
   TUNES[event].forEach((frequency, i) => {
     const at = audio!.currentTime + i * 0.11;
     const tone = audio!.createOscillator();

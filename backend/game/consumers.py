@@ -9,7 +9,7 @@ from channels.generic.websocket import AsyncJsonWebsocketConsumer
 
 from . import store
 
-MAX_FRAME = 8000
+MAX_FRAME = 12000
 MODES = {'demo', 'snap', 'raid', 'stalk', 'winter', 'last'}
 
 
@@ -26,8 +26,8 @@ class GameConsumer(AsyncJsonWebsocketConsumer):
             return
         await self.channel_layer.group_discard(self.everyone, self.channel_name)
         await self.channel_layer.group_discard(self.hunters, self.channel_name)
-        await database_sync_to_async(store.leave_lobby)(self.code, self.player_id)
-        await self.relay(self.everyone, {'type': 'bye', 'id': self.player_id})
+        if await database_sync_to_async(store.leave)(self.code, self.player_id, self.channel_name):
+            await self.relay(self.everyone, {'type': 'bye', 'id': self.player_id})
 
     async def receive(self, text_data=None, bytes_data=None):
         if not text_data or len(text_data) > MAX_FRAME:
@@ -68,7 +68,8 @@ class GameConsumer(AsyncJsonWebsocketConsumer):
         player_id = str(message['id'])[:16]
         if self.player_id not in (None, player_id):
             return
-        await database_sync_to_async(store.join)(self.code, player_id, secret, str(message['name'])[:40])
+        await database_sync_to_async(store.join)(
+            self.code, player_id, secret, str(message['name'])[:40], self.channel_name)
         self.player_id = player_id
         await self.channel_layer.group_add(self.everyone, self.channel_name)
         await self.relay(self.everyone, message)
@@ -91,7 +92,7 @@ class GameConsumer(AsyncJsonWebsocketConsumer):
             if message['winner'] not in ('hunters', 'coins'):
                 return False
             await save(store.finish)(self.code, message['winner'])
-        elif kind not in ('pos', 'hidden'):
+        elif kind not in ('pos', 'hidden', 'resume', 'trail'):  # passed on, never saved
             return False
         return True
 

@@ -2,7 +2,7 @@
 // hidden, what it collected and whether it was caught. A hidden player sends nothing.
 import {
   CATCH_RADIUS, COIN_RADIUS, HIDE_AFTER, MAX_ACCURACY, MAX_HUNTERS, RESPAWN_SECONDS, STALE_HUNTER, VISIBLE_FOR,
-  activeCoins, blinkAt, coinAt, coinTarget, distance, modeById, setupFor, type ModeId, type Point,
+  activeCoins, blinkAt, codename, coinAt, coinTarget, distance, modeById, setupFor, type ModeId, type Point,
 } from './rules';
 import type { Message, Transport } from '../net/transport';
 
@@ -15,7 +15,13 @@ export type Player = {
   coins: number;
   seen: Point | null;
   seenAt: number;
+  away: number | null; // game time at which their phone dropped
 };
+
+/** x, y, hidden (0/1), hunting (0/1) */
+export type TrailPoint = [number, number, 0 | 1, 0 | 1];
+
+const AWAY_GRACE = 60;
 
 export type Start = {
   seed: number;
@@ -37,6 +43,7 @@ export type SessionOptions = {
   transport: Transport;
   sendEvery: number; // seconds between position messages
   catchAfter: number; // seconds a hunter must stay close
+  host?: boolean;
 };
 
 export class Session {
@@ -53,6 +60,9 @@ export class Session {
   respawnAt = 0;
   trail: { p: Point; hidden: boolean; role: Role }[] = [];
   events: GameEvent[] = [];
+  trails = new Map<string, TrailPoint[]>();
+  hostId: string | null = null;
+  hostLeft = false;
 
   private stillSince: number | null = null;
   private closeSince: number | null = null;
@@ -71,7 +81,7 @@ export class Session {
   }
 
   private blank(id: string, name: string): Player {
-    return { id, name, role: 'runner', coins: 0, seen: null, seenAt: -Infinity };
+    return { id, name, role: 'runner', coins: 0, seen: null, seenAt: -Infinity, away: null };
   }
 
   get self(): Player {
@@ -79,7 +89,7 @@ export class Session {
   }
 
   hello(reply = false) {
-    this.opts.transport.send({ type: 'hello', id: this.id, name: this.self.name, reply });
+    this.opts.transport.send({ type: 'hello', id: this.id, name: this.self.name, reply, host: this.opts.host });
   }
 
   rename(name: string) {
@@ -88,12 +98,13 @@ export class Session {
   }
 
   /** Host only: pick the hunters and tell everyone. */
-  start(mode: ModeId, seed: number, center?: { lat: number; lng: number }) {
+  start(mode: ModeId, seed: number, center?: { lat: number; lng: number }, radius?: number) {
     const players = [...this.players.values()].map(({ id, name }) => ({ id, name }));
     const setup = setupFor(players.length);
     const order = [...players].sort((a, b) => hash(a.id + seed) - hash(b.id + seed));
     const hunters = order.slice(0, Math.min(setup.hunters, players.length - 1)).map((p) => p.id);
-    const game: Start = { seed, mode, radius: setup.radius, headStart: setup.headStart, hunters, players, center };
+    const area = radius ?? setup.radius;
+    const game: Start = { seed, mode, radius: area, headStart: area > 60 ? 60 : 30, hunters, players, center };
     this.opts.transport.send({ type: 'start', game });
     this.begin(game);
   }
@@ -104,6 +115,7 @@ export class Session {
     this.elapsed = 0;
     this.taken.clear();
     this.trail = [];
+    this.trails.clear();
     this.over = false;
     this.winner = null;
     this.hidden = false;
@@ -143,6 +155,17 @@ export class Session {
       if (p.role === 'hunter') return age < STALE_HUNTER;
       return iAmHunter && !this.blink.on && age < VISIBLE_FOR;
     });
+  }
+
+  /** Seconds until a still runner vanishes, or null when not counting. */
+  get hideIn(): number | null {
+    if (this.hidden || this.stillSince === null || this.self.role !== 'runner') return null;
+    return Math.max(0, HIDE_AFTER - (this.elapsed - this.stillSince));
+  }
+
+  /** 0 to 1: how close the hunter is to completing a catch. */
+  get catchProgress(): number {
+    return this.closeSince === null ? 0 : Math.min(1, (this.elapsed - this.closeSince) / this.opts.catchAfter);
   }
 
   get nearestHunter(): number | null {
@@ -243,13 +266,36 @@ export class Session {
   }
 
   private checkOver() {
-    const everyoneCaught = this.players.size > 1 && [...this.players.values()].every((p) => p.role === 'hunter');
-    if (everyoneCaught || this.remaining <= 0) {
-      this.over = true;
-      this.winner = everyoneCaught ? 'hunters' : 'coins';
-      this.events.push('over');
-      this.opts.transport.send({ type: 'over', id: this.id, winner: this.winner });
+    const present = [...this.players.values()].filter((p) => p.away === null || this.elapsed - p.away < AWAY_GRACE);
+    const everyoneCaught = this.players.size > 1 && present.every((p) => p.role === 'hunter');
+    if (everyoneCaught || this.remaining <= 0) this.finish(everyoneCaught ? 'hunters' : 'coins');
+  }
+
+  private finish(winner: 'hunters' | 'coins') {
+    this.over = true;
+    this.winner = winner;
+    this.events.push('over');
+    // At most 140 points keeps the message small however long the game was.
+    const step = Math.max(1, Math.ceil(this.trail.length / 140));
+    const round = (n: number) => Math.round(n * 10) / 10;
+    const points = this.trail
+      .filter((_, i) => i % step === 0)
+      .map((t): TrailPoint => [round(t.p.x), round(t.p.y), t.hidden ? 1 : 0, t.role === 'hunter' ? 1 : 0]);
+    this.trails.set(this.id, points);
+    this.opts.transport.send({ type: 'over', id: this.id, winner });
+    this.opts.transport.send({ type: 'trail', id: this.id, points });
+  }
+
+  private resume(m: Extract<Message, { type: 'resume' }>, now = Date.now() / 1000) {
+    this.begin(m.game, now - m.elapsed);
+    this.elapsed = m.elapsed;
+    this.taken = new Set(m.taken);
+    for (const { id, role, coins } of m.players) {
+      const p = this.players.get(id);
+      if (p) Object.assign(p, { role, coins });
     }
+    if (this.self.role === 'out') this.respawnAt = m.elapsed + RESPAWN_SECONDS;
+    if (this.self.role === 'hunter') this.opts.transport.joinHunters();
   }
 
   receive(m: Message) {
@@ -262,7 +308,15 @@ export class Session {
     }
     if (m.id === this.id) return;
     if (m.type === 'bye') {
-      if (!this.game) this.players.delete(m.id);
+      const gone = this.players.get(m.id);
+      if (!this.game) {
+        this.players.delete(m.id);
+        if (m.id === this.hostId) this.hostLeft = true;
+      } else if (gone) gone.away = this.elapsed;
+      return;
+    }
+    if (m.type === 'resume') {
+      if (m.for === this.id && !this.game) this.resume(m);
       return;
     }
     let p = this.players.get(m.id);
@@ -271,12 +325,37 @@ export class Session {
       if (!p && this.game) return;
       const isNew = !p;
       if (!p) this.players.set(m.id, this.blank(m.id, m.name));
-      else p.name = m.name;
+      else {
+        // Codenames are fixed once a game starts, even if a returning phone offers a new one.
+        if (!this.game) p.name = m.name;
+        p.away = null;
+      }
+      if (m.host) this.hostId = m.id;
       if (isNew && !m.reply) this.hello(true);
+      if (this.game && !m.reply && !this.over) {
+        this.opts.transport.send({
+          type: 'resume',
+          id: this.id,
+          for: m.id,
+          game: this.game,
+          elapsed: this.elapsed,
+          taken: [...this.taken],
+          players: [...this.players.values()].map(({ id, role, coins }) => ({ id, role, coins })),
+        });
+      }
+      // Two people with one codename: the later id picks another.
+      if (!this.game && m.name === this.self.name && this.id > m.id) {
+        this.rename(codename([...this.players.values()].map((x) => x.name)));
+      }
       return;
     }
     if (!p) return;
-    if (m.type === 'pos') {
+    if (m.type === 'over') {
+      if (this.game && !this.over) this.finish(m.winner);
+    } else if (m.type === 'trail') {
+      this.trails.set(m.id, m.points);
+    } else if (m.type === 'pos') {
+      p.away = null;
       p.role = m.role;
       p.seen = m.p;
       p.seenAt = this.elapsed;

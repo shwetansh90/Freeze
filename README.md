@@ -6,6 +6,15 @@ A real-world hide-and-hunt game for 2 to 20 players, played in the browser on ph
 Runners collect coins. The phone's motion sensor knows when you stop, and a player who
 stands still for 3 seconds disappears from the hunters' map.
 
+## Features
+- 2 to 20 players, game codes and invite links, a unique codename for each player
+- Satellite or street map of the real play area
+- Five timed modes from 10 minutes to an hour; the host sizes the play area on a map
+- **The Blink:** the hunters' screens go black at intervals
+- Rejoin after a dropped phone, with your role and coins
+- A replay of everyone's path when the game ends
+- Solo play against a computer hunter, and a 3-minute desk demo
+
 ## How it works
 - **Django + Channels** relays live messages over WebSockets; **SQLite** locally, **PostgreSQL** hosted.
 - The database keeps games, players, coins, catches and winners. **Positions are never stored.**

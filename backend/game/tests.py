@@ -90,6 +90,18 @@ class LiveGameTests(TransactionTestCase):
         self.assertEqual((await late.receive_json_from())['reason'], 'That game has already started.')
         await host.disconnect()
 
+    async def test_a_dropped_phone_reconnecting_keeps_its_seat(self):
+        host = await self.phone('a')
+        old = await self.phone('b')
+        await host.receive_json_from()
+        new = await self.phone('b')  # same phone, new socket, before the old one closes
+        await host.receive_json_from()
+        await old.disconnect()
+        self.assertTrue(await host.receive_nothing())
+        self.assertEqual(await Participant.objects.acount(), 2)
+        await host.disconnect()
+        await new.disconnect()
+
     async def test_stats(self):
         response = await self.async_client.get('/api/stats/')
         self.assertEqual(response.json()['games_started'], 0)

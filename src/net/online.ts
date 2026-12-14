@@ -4,8 +4,7 @@ import type { Audience, Message, Transport } from './transport';
 // Same site as the page, unless the page is hosted somewhere else.
 const server = ((import.meta.env.VITE_SERVER_URL as string | undefined) || location.origin).replace(/^http/, 'ws');
 
-export async function connect(code: string, onRefused: (reason: string) => void): Promise<Transport> {
-  const secret = crypto.randomUUID();
+export async function connect(code: string, secret: string, onRefused: (reason: string) => void): Promise<Transport> {
   let handler: (m: Message) => void = () => {};
   let socket: WebSocket;
   let hello: Message | undefined;

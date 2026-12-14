@@ -162,3 +162,6 @@ Netlify, Supabase and GitHub accounts, Apple developer tools (for Git), and a se
 
 ## Change, 14 Dec: Django backend
 Replaces Supabase and Netlify at the user's request. Django Channels relays the same messages over WebSockets, a database keeps games and results (never positions), and one Render service serves everything. The Supabase message limit no longer applies; the rules tuned for it are unchanged.
+
+## Change, 14 Dec: final pass
+Blackout is now called The Blink. Built: host-chosen radius with map preview, illustrated how-to, solo best score, everyone's paths in the replay (shared between phones after the game, never stored), rejoin, the hunters' dark screen, and a computer hunter that only roughly remembers where you froze. Mode names are Cold Snap, Night Raid, The Stalking, Long Winter and Last One Frozen. Not built: drawing a custom-shaped boundary.

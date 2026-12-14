@@ -1,54 +1,120 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Session } from '../engine/session';
 import { SimSensors, type Sensors } from '../sensors/sensors';
 import { Field } from './Field';
+import { Close, SoundButton } from './icons';
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 function status(session: Session) {
   const role = session.self.role;
-  if (role === 'out') return { tone: 'out', title: 'CAUGHT', hint: `Back in ${Math.ceil(session.respawnAt - session.elapsed)}s` };
-  if (role === 'hunter') return { tone: 'hunter', title: 'HUNT', hint: 'Get inside 10 m of a runner' };
+  if (role === 'out') return { tone: 'out', title: 'CAUGHT', hint: `Back in the game in ${Math.ceil(session.respawnAt - session.elapsed)} s` };
+  if (role === 'hunter') return { tone: 'hunter', title: 'HUNT', hint: 'Stay within 10 m of a runner to catch them' };
   if (session.hidden) return { tone: 'hidden', title: 'HIDDEN', hint: 'Stay still. They can’t see you.' };
-  return { tone: 'moving', title: 'MOVING', hint: session.me.walking ? 'The hunter can see you' : 'Hold still to vanish…' };
+  const left = session.hideIn;
+  return {
+    tone: 'moving',
+    title: 'MOVING',
+    hint: left !== null ? `Hold still… vanishing in ${Math.ceil(left)}` : 'The hunters can see you',
+  };
 }
 
-export function Game({ session, sensors, frame, onQuit }: { session: Session; sensors: Sensors; frame: number; onQuit: () => void }) {
+export function Game({ session, sensors, onQuit }: { session: Session; sensors: Sensors; onQuit: () => void }) {
   const state = status(session);
   const blink = session.blink;
-  const hunter = session.self.role === 'hunter';
+  const role = session.self.role;
+  const hunter = role === 'hunter';
   const near = session.nearestHunter;
   const starting = session.headStartLeft > 0;
+  const blind = hunter && (starting || blink.on);
+  const outside = Math.hypot(session.me.position.x, session.me.position.y) > (session.game?.radius ?? Infinity);
+  const catching = session.catchProgress;
+  const left = session.hideIn;
+
+  const [leaving, setLeaving] = useState(false);
+  useEffect(() => {
+    if (!leaving) return;
+    const timer = window.setTimeout(() => setLeaving(false), 3000);
+    return () => window.clearTimeout(timer);
+  }, [leaving]);
+
+  // A short full-screen notice the moment you are caught.
+  const [flash, setFlash] = useState(false);
+  const before = useRef(role);
+  useEffect(() => {
+    if (before.current === 'runner' && role !== 'runner') {
+      setFlash(true);
+      window.setTimeout(() => setFlash(false), 2600);
+    }
+    before.current = role;
+  }, [role]);
 
   return (
     <main className={`game ${state.tone}`}>
-      <Field session={session} frame={frame} />
+      <Field session={session} />
+      <div className="vignette" />
+
+      <div className={blind ? 'lids shut' : 'lids'} aria-hidden={!blind}>
+        <i />
+        <i />
+        {blind && (
+          <div className="lids-text">
+            <small>{starting ? 'Head start' : 'The Blink'}</small>
+            <strong>{Math.ceil(starting ? session.headStartLeft : blink.endsIn)}</strong>
+            <span>{starting ? 'Eyes closed. Let them scatter.' : 'Your eyes are shut. Runners are moving.'}</span>
+          </div>
+        )}
+      </div>
 
       <header className="hud">
-        <span className="pill big">{clock(session.remaining)}</span>
-        <span className="pill">
-          <i className="coin" /> {session.self.coins}
-        </span>
-        <span className="pill">
-          <i className="red" /> {session.hunterCount}
-        </span>
-        <button className="pill" onClick={onQuit}>
-          Quit
+        <button className="icon-button glass" onClick={() => (leaving ? onQuit() : setLeaving(true))} aria-label="Leave game">
+          <Close />
         </button>
+        <div className="scores glass">
+          <span title="Your coins">
+            <i className="coin" /> {session.self.coins}
+          </span>
+          <time>{clock(starting ? session.remaining - session.headStartLeft : session.remaining)}</time>
+          <span title="Hunters">
+            <i className="red" /> {session.hunterCount}
+          </span>
+        </div>
+        <SoundButton className="icon-button glass" />
       </header>
 
-      <div className="banners">
-        {starting && <p className="banner">{hunter ? 'Count down' : 'Spread out'}: {Math.ceil(session.headStartLeft)}</p>}
-        {!starting && blink.on && <p className="banner dark">{hunter ? 'BLACKOUT: you see nothing' : 'BLACKOUT: run!'} {Math.ceil(blink.endsIn)}</p>}
-        {!starting && !blink.on && blink.startsIn < 10 && <p className="banner">Blackout in {Math.ceil(blink.startsIn)}</p>}
-        {!hunter && near !== null && near < 25 && <p className="banner danger">Hunter {Math.round(near)} m away</p>}
+      <div className="banners" role="status">
+        {leaving && <p className="banner danger">Tap ✕ again to leave the game</p>}
+        {!hunter && starting && <p className="banner">Spread out! Hunters wake in {Math.ceil(session.headStartLeft)}</p>}
+        {!hunter && !starting && blink.on && <p className="banner ice">THE BLINK · run now! {Math.ceil(blink.endsIn)}</p>}
+        {!starting && !blink.on && blink.startsIn < 10 && <p className="banner ice">The Blink in {Math.ceil(blink.startsIn)}</p>}
+        {!hunter && near !== null && near < 25 && !starting && <p className="banner danger">Hunter {Math.round(near)} m away</p>}
+        {outside && <p className="banner danger">Outside the area: you stay visible</p>}
         {session.me.accuracy > 20 && <p className="banner">Weak GPS: catching is paused</p>}
       </div>
 
-      <footer>
+      {flash && (
+        <div className="flash" role="alert">
+          <strong>CAUGHT</strong>
+          <span>{role === 'hunter' ? 'You’re a hunter now' : 'Back in 60 seconds'}</span>
+        </div>
+      )}
+
+      <footer className="sheet glass">
         <div className="status">
           <h2>{state.title}</h2>
           <p>{state.hint}</p>
+          {catching > 0 ? (
+            <div className="meter danger">
+              <i style={{ width: `${catching * 100}%` }} />
+              <span>Being caught, move!</span>
+            </div>
+          ) : (
+            role === 'runner' && (
+              <div className="meter">
+                <i style={{ width: `${session.hidden ? 100 : left !== null ? (1 - left / 3) * 100 : 0}%` }} />
+              </div>
+            )
+          )}
         </div>
         {sensors instanceof SimSensors && <Stick sensors={sensors} />}
       </footer>
@@ -87,7 +153,7 @@ function Stick({ sensors }: { sensors: SimSensors }) {
       onPointerUp={release}
       onPointerCancel={release}
     >
-      <b style={{ transform: `translate(${knob.x * 34}px, ${knob.y * 34}px)` }} />
+      <b style={{ transform: `translate(${knob.x * 32}px, ${knob.y * 32}px)` }} />
     </div>
   );
 }

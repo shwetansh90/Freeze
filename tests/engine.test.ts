@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LocalHub } from '../src/net/transport';
+import { HunterBot } from '../src/bot/hunterBot';
 import { Session, type Input, type Start } from '../src/engine/session';
 import { WalkDetector } from '../src/engine/motion';
 import { activeCoins, blinkAt, coinAt, codename, modeById, setupFor, BLINK_SECONDS, MAX_HUNTERS } from '../src/engine/rules';
@@ -147,6 +148,65 @@ describe('waiting room', () => {
     expect(friend.game?.players.length).toBe(2);
     join(hub, 'd');
     expect(host.players.size).toBe(2);
+  });
+});
+
+describe('dropping out and coming back', () => {
+  const phone = (hub: LocalHub, id: string) =>
+    new Session({ id, name: id, transport: hub.join(), sendEvery: 3, catchAfter: 5 });
+
+  it('puts a returning player back with their role and coins', () => {
+    const hub = new LocalHub();
+    const a = phone(hub, 'a');
+    let b = phone(hub, 'b');
+    a.start('snap', 1, undefined, 150);
+    expect(a.game).toMatchObject({ radius: 150, headStart: 60 });
+    const role = a.players.get('b')!.role;
+    a.players.get('b')!.coins = 4;
+    b.close();
+    expect(a.players.get('b')!.away).not.toBeNull();
+    b = new Session({ id: 'b', name: 'New Name', transport: hub.join(), sendEvery: 3, catchAfter: 5 });
+    expect(b.game?.radius).toBe(150);
+    expect(b.self).toMatchObject({ role, coins: 4 });
+    expect(a.players.get('b')!.away).toBeNull();
+    expect([a.players.get('b')!.name, b.self.name]).toEqual(['b', 'b']);
+  });
+
+  it('shares everyone’s path when the game ends', () => {
+    const { sessions } = match(2);
+    for (let t = 0; t <= 9; t += 0.5) {
+      sessions[0].tick(walk(1, 0), t);
+      sessions[1].tick(still(), t);
+    }
+    sessions[0].tick(walk(1, 0), 10);
+    expect([...sessions[0].trails.keys()].sort()).toEqual(['p0', 'p1']);
+  });
+
+  it('separates two players who picked the same codename', () => {
+    const hub = new LocalHub();
+    const make = (id: string) => new Session({ id, name: 'Frost Owl', transport: hub.join(), sendEvery: 3, catchAfter: 5 });
+    const a = make('a');
+    const b = make('b');
+    expect(a.self.name).not.toBe(b.self.name);
+  });
+});
+
+describe('computer hunter', () => {
+  it('usually misses a runner who freezes as soon as they are seen', () => {
+    let survived = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const { sessions } = match(2);
+      const [hunter, runner] = sessions;
+      const bot = new HunterBot(hunter, seed, 2.6);
+      bot.position = { x: 0, y: 40 };
+      runner.tick(walk(0, -20), 0);
+      for (let t = 0.1; t <= 25; t += 0.1) {
+        runner.tick(t < 1 ? walk(0, -20) : still(0, -20), t);
+        bot.step(0.1, t);
+      }
+      if (runner.self.role === 'runner') survived++;
+    }
+    expect(survived).toBeGreaterThanOrEqual(14);
   });
 });
 
