@@ -1,0 +1,22 @@
+# One web service that serves the game, the live connection and the database API.
+services:
+  - type: web
+    name: blink
+    runtime: python
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build && pip install -r backend/requirements.txt && python backend/manage.py collectstatic --no-input && python backend/manage.py migrate
+    startCommand: cd backend && daphne -b 0.0.0.0 -p $PORT server.asgi:application
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.14.2"
+      - key: DEBUG
+        value: "0"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: blink-db
+          property: connectionString
+databases:
+  - name: blink-db
+    plan: free

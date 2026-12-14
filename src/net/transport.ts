@@ -1,0 +1,45 @@
+// Messages between devices. Two channels: everyone, and hunters only.
+import type { Start } from '../engine/session';
+import type { Point } from '../engine/rules';
+
+export type Message =
+  | { type: 'hello'; id: string; name: string; reply: boolean }
+  | { type: 'start'; game: Start }
+  | { type: 'bye'; id: string }
+  | { type: 'over'; id: string; winner: 'hunters' | 'coins' }
+  | { type: 'pos'; id: string; role: 'runner' | 'hunter'; p: Point }
+  | { type: 'hidden'; id: string }
+  | { type: 'coin'; n: number; by: string; coins: number }
+  | { type: 'caught'; id: string; coins: number; role: 'hunter' | 'out' };
+
+export type Audience = 'all' | 'hunters';
+
+export interface Transport {
+  send(message: Message, to?: Audience): void;
+  onMessage(handler: (message: Message) => void): void;
+  joinHunters(): void;
+  close(): void;
+}
+
+/** In-memory hub used by the solo game, the demo and the tests. */
+export class LocalHub {
+  private members: { handler?: (m: Message) => void; hunter: boolean }[] = [];
+  delivered = 0;
+
+  join(): Transport {
+    const member: (typeof this.members)[number] = { hunter: false };
+    this.members.push(member);
+    return {
+      send: (message, to = 'all') => {
+        for (const other of this.members) {
+          if (other === member || (to === 'hunters' && !other.hunter)) continue;
+          this.delivered++;
+          other.handler?.(message);
+        }
+      },
+      onMessage: (handler) => void (member.handler = handler),
+      joinHunters: () => void (member.hunter = true),
+      close: () => void (this.members = this.members.filter((m) => m !== member)),
+    };
+  }
+}

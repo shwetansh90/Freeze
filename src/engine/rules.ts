@@ -1,0 +1,89 @@
+// Numbers and pure helpers for Blink. Everything is in metres and seconds.
+
+export type Point = { x: number; y: number };
+export type ModeId = 'demo' | 'snap' | 'raid' | 'stalk' | 'winter' | 'last';
+
+export type Mode = { id: ModeId; name: string; minutes: number; blinkEvery: number };
+
+export const MODES: Mode[] = [
+  { id: 'snap', name: 'Cold Snap', minutes: 10, blinkEvery: 120 },
+  { id: 'raid', name: 'Night Raid', minutes: 15, blinkEvery: 180 },
+  { id: 'stalk', name: 'The Stalking', minutes: 25, blinkEvery: 240 },
+  { id: 'winter', name: 'Long Winter', minutes: 40, blinkEvery: 300 },
+  { id: 'last', name: 'Last One Frozen', minutes: 60, blinkEvery: 360 },
+];
+export const DEMO_MODE: Mode = { id: 'demo', name: 'Quick Demo', minutes: 3, blinkEvery: 40 };
+
+export const modeById = (id: ModeId): Mode => MODES.find((m) => m.id === id) ?? DEMO_MODE;
+
+export const MAX_PLAYERS = 20;
+export const MAX_HUNTERS = 6;
+export const HIDE_AFTER = 3;
+export const CATCH_RADIUS = 10;
+export const COIN_RADIUS = 6;
+export const BLINK_SECONDS = 15;
+export const RESPAWN_SECONDS = 60;
+export const MAX_ACCURACY = 20;
+export const STALE_HUNTER = 10;
+export const VISIBLE_FOR = 7;
+
+export function setupFor(players: number) {
+  if (players <= 6) return { hunters: 1, radius: 60, headStart: 30 };
+  if (players <= 12) return { hunters: 2, radius: 150, headStart: 60 };
+  return { hunters: 3, radius: 250, headStart: 60 };
+}
+
+export const coinTarget = (players: number) => Math.max(12, players * 2);
+
+export const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+
+/** Small seeded generator so every phone builds the same coins. */
+export function random(seed: number) {
+  let t = seed >>> 0;
+  return () => {
+    t = (t + 0x6d2b79f5) >>> 0;
+    let r = Math.imul(t ^ (t >>> 15), 1 | t);
+    r ^= r + Math.imul(r ^ (r >>> 7), 61 | r);
+    return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Coin number n of a game, spread evenly over the circle. */
+export function coinAt(seed: number, n: number, radius: number): Point {
+  const next = random(seed * 31 + n);
+  const angle = next() * Math.PI * 2;
+  const far = Math.sqrt(next()) * radius * 0.9;
+  return { x: Math.cos(angle) * far, y: Math.sin(angle) * far };
+}
+
+/** The coins on the map: the first `count` numbers nobody has taken yet. */
+export function activeCoins(taken: ReadonlySet<number>, count: number): number[] {
+  const active: number[] = [];
+  for (let n = 0; active.length < count; n++) if (!taken.has(n)) active.push(n);
+  return active;
+}
+
+export function blinkAt(elapsed: number, mode: Mode) {
+  if (elapsed < mode.blinkEvery) return { on: false, startsIn: mode.blinkEvery - elapsed, endsIn: 0 };
+  const into = elapsed % mode.blinkEvery;
+  if (into < BLINK_SECONDS) return { on: true, startsIn: 0, endsIn: BLINK_SECONDS - into };
+  return { on: false, startsIn: mode.blinkEvery - into, endsIn: 0 };
+}
+
+const FIRST = ['Silent', 'Ghost', 'Sneaky', 'Midnight', 'Frost', 'Shadow', 'Turbo', 'Sleepy', 'Lucky', 'Stealth'];
+const SECOND = ['Panther', 'Mango', 'Samosa', 'Owl', 'Fox', 'Momo', 'Yeti', 'Cobra', 'Jalebi', 'Otter'];
+
+export function codename(taken: Iterable<string>, next: () => number = Math.random): string {
+  const used = new Set(taken);
+  for (let i = 0; i < 300; i++) {
+    const name = `${FIRST[Math.floor(next() * FIRST.length)]} ${SECOND[Math.floor(next() * SECOND.length)]}`;
+    if (!used.has(name)) return name;
+  }
+  return `Player ${used.size + 1}`;
+}
+
+/** Six characters, without the ones people confuse (0/O, 1/I). */
+export function gameCode(next: () => number = Math.random): string {
+  const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  return Array.from({ length: 6 }, () => letters[Math.floor(next() * letters.length)]).join('');
+}

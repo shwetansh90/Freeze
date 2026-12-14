@@ -1,0 +1,42 @@
+# Blink
+
+**Move and you're seen. Stop and you vanish.**
+
+A real-world hide-and-hunt game for 2 to 20 players, played in the browser on phones.
+Runners collect coins. The phone's motion sensor knows when you stop, and a player who
+stands still for 3 seconds disappears from the hunters' map.
+
+## How it works
+- **Django + Channels** relays live messages over WebSockets; **SQLite** locally, **PostgreSQL** hosted.
+- The database keeps games, players, coins, catches and winners. **Positions are never stored.**
+- Each phone decides for itself when it is hidden or caught. A hidden runner sends no position,
+  and the server only lets real hunters listen to the hunter channel.
+- Frontend: React, TypeScript, Vite, MapLibre with OpenFreeMap.
+
+## Run it
+Server (first time):
+
+    cd backend
+    python3 -m venv .venv
+    .venv/bin/pip install -r requirements.txt
+    .venv/bin/python manage.py migrate
+
+Start the server, then the page in a second terminal:
+
+    backend/.venv/bin/python backend/manage.py runserver 8010
+    npm install && npm run dev
+
+"Try the demo" needs no server. Tests: `npm test` and `backend/.venv/bin/python backend/manage.py test game`.
+
+## See the data
+- `/api/stats/` and `/api/games/` return totals and recent results.
+- `/admin/` shows every game. Create a login with `backend/.venv/bin/python backend/manage.py createsuperuser`.
+
+## Put it online (phones need HTTPS)
+Push this folder to GitHub, then on Render choose **New > Blueprint** and pick the repository.
+`render.yaml` creates the web service and database. Free plans sleep when idle and have limits,
+so check them before a campus game. The server must stay a single instance, because live
+messages are held in memory.
+
+## Not yet tested
+Real phone sensors and GPS, a hosted deployment, and a large group outdoors.
