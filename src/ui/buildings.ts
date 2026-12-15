@@ -19,8 +19,8 @@ const release: Promise<string> = fetch(`${HOST}/?list-type=2&prefix=tiles/&delim
   .catch(() => FALLBACK);
 
 const LOOKS = {
-  day: { low: '#e9dfce', high: '#c9b9a0', roof: '#fbf7ef', added: '#ffb26b', shade: 0.32, sun: '#fff2dc', sky: '#7fb6e8', haze: '#dbe9f4' },
-  night: { low: '#24385e', high: '#3a5a92', roof: '#41639c', added: '#ff8a45', shade: 0.55, sun: '#9fc4ff', sky: '#070b18', haze: '#16233f' },
+  day: { low: '#e6dbc7', glass: '#4f6b85', roof: '#fbf7ef', added: '#ffb26b', shade: 0.32, sun: '#fff2dc', sky: '#7fb6e8', haze: '#dbe9f4' },
+  night: { low: '#1f3155', glass: '#ffd27a', roof: '#2c4570', added: '#ff8a45', shade: 0.55, sun: '#9fc4ff', sky: '#070b18', haze: '#16233f' },
 };
 
 const HEIGHT: maplibregl.ExpressionSpecification = [
@@ -28,9 +28,25 @@ const HEIGHT: maplibregl.ExpressionSpecification = [
   'case', ['has', 'height'], ['get', 'height'], ['has', 'num_floors'], ['*', ['get', 'num_floors'], 3.2], 10,
 ];
 
-/** Ground shadow, walls and a lighter roof slab, so blocks read as buildings. */
+/** A square of wall with one window, repeated over every side of a building. */
+function facade(map: maplibregl.Map, name: string, wall: string, glass: string) {
+  if (map.hasImage(name)) return name;
+  const tile = document.createElement('canvas');
+  tile.width = tile.height = 16;
+  const g = tile.getContext('2d')!;
+  g.fillStyle = wall;
+  g.fillRect(0, 0, 16, 16);
+  g.fillStyle = glass;
+  g.fillRect(3, 4, 10, 8);
+  g.fillStyle = 'rgba(255,255,255,.28)';
+  g.fillRect(3, 4, 10, 2);
+  map.addImage(name, g.getImageData(0, 0, 16, 16));
+  return name;
+}
+
+/** Ground shadow, walls with windows and a roof slab, so blocks read as buildings. */
 function addBlocks(map: maplibregl.Map, source: string, look: Theme, layer?: string, roof?: string) {
-  const { low, high, shade } = LOOKS[look];
+  const { low, glass, shade } = LOOKS[look];
   const from = { source, ...(layer && { 'source-layer': layer }), minzoom: 14 };
   map.addLayer({
     ...from,
@@ -43,7 +59,7 @@ function addBlocks(map: maplibregl.Map, source: string, look: Theme, layer?: str
     id: `${source}-walls`,
     type: 'fill-extrusion',
     paint: {
-      'fill-extrusion-color': ['interpolate', ['linear'], HEIGHT, 4, low, 24, high],
+      'fill-extrusion-pattern': facade(map, `facade-${look}`, low, glass),
       'fill-extrusion-height': HEIGHT,
       'fill-extrusion-vertical-gradient': true,
     },
@@ -73,6 +89,11 @@ export function setBuilt(map: maplibregl.Map, built: Built[]) {
   (map.getSource('built') as maplibregl.GeoJSONSource | undefined)?.setData(features(built));
 }
 
+/** Names stay readable above the buildings. */
+function raiseNames(map: maplibregl.Map) {
+  for (const id of ['road-names', 'place-names']) if (map.getLayer(id)) map.moveLayer(id);
+}
+
 export async function addScenery(map: maplibregl.Map, look: Theme, built: () => Built[]) {
   const { sun, sky, haze } = LOOKS[look];
   map.setLight({ anchor: 'map', color: sun, intensity: 0.5, position: [1.3, 220, 40] });
@@ -81,6 +102,7 @@ export async function addScenery(map: maplibregl.Map, look: Theme, built: () => 
     map.addSource('built', { type: 'geojson', data: features(built()) });
     addBlocks(map, 'built', look, undefined, LOOKS[look].added);
   }
+  raiseNames(map);
   const url = `pmtiles://${HOST}/tiles/${await release}/buildings.pmtiles`;
   // The map may have been closed or restyled while we were asking.
   if (!map.style || map.getSource('buildings')) return;
@@ -90,4 +112,5 @@ export async function addScenery(map: maplibregl.Map, look: Theme, built: () => 
     attribution: 'Buildings © Overture Maps, Google, Microsoft, OpenStreetMap',
   });
   addBlocks(map, 'buildings', look, 'building');
+  raiseNames(map);
 }
