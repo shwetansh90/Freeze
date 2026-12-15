@@ -1,12 +1,16 @@
 // The play area: a canvas for the game, over a real map when there is a location.
-import { useEffect, useRef } from 'react';
-import { CATCH_RADIUS, type Point } from '../engine/rules';
+import { useEffect, useRef, useState } from 'react';
+import { CATCH_RADIUS, distance, type Point } from '../engine/rules';
+import { saveTheme, theme, type Theme } from '../storage';
 import type { Session } from '../engine/session';
 import { toLatLng } from '../sensors/sensors';
 import type { GameMap, Insets } from './map';
 import { SatelliteButton } from './SatelliteButton';
 
-const COLORS = { ember: '#ff7a2f', ice: '#7fd8ff', hunter: '#ff3d68', coin: '#ffd54a' };
+const PALETTE = {
+  day: { ember: '#d9660f', ice: '#1579b5', hunter: '#d92d55', coin: '#d99500', edge: '#ffffff', area: '21,121,181', label: '#ffffffee', ink: '#0b2233' },
+  night: { ember: '#ff7a2f', ice: '#7fd8ff', hunter: '#ff3d68', coin: '#ffd54a', edge: '#05080f', area: '127,216,255', label: '#080b14d1', ink: '#eef1f8' },
+};
 const INSETS: Insets = { top: 120, bottom: 220, left: 14, right: 14 };
 
 const glows = new Map<string, HTMLCanvasElement>();
@@ -28,6 +32,7 @@ function glow(color: string) {
 }
 
 export function Field({ session }: { session: Session }) {
+  const [look, setLook] = useState<Theme>(theme);
   const canvas = useRef<HTMLCanvasElement>(null);
   const holder = useRef<HTMLDivElement>(null);
   const map = useRef<GameMap | null>(null);
@@ -63,6 +68,10 @@ export function Field({ session }: { session: Session }) {
       return next;
     };
     let request = 0;
+    const COLORS = PALETTE[look];
+    const tails = new Map<string, Point[]>(); // where a seen runner has just been
+    let heading = 0; // the way your arrow points, 0 = north
+    let from: Point | null = null;
 
     const draw = (time: number) => {
       request = requestAnimationFrame(draw);
@@ -116,22 +125,50 @@ export function Field({ session }: { session: Session }) {
         const s = project(p);
         g.font = '600 12px "Space Grotesk", sans-serif';
         const w = g.measureText(text).width + 14;
-        g.fillStyle = 'rgba(8,11,20,.82)';
+        g.fillStyle = COLORS.label;
         g.beginPath();
         g.roundRect(s.x - w / 2, s.y - 34, w, 19, 9.5);
         g.fill();
-        g.fillStyle = '#eef1f8';
+        g.fillStyle = COLORS.ink;
         g.textAlign = 'center';
         g.fillText(text, s.x, s.y - 20.5);
       };
 
       // Play area: faint fill and a slowly turning dashed edge.
-      g.fillStyle = 'rgba(127,216,255,.035)';
+      g.fillStyle = `rgba(${COLORS.area},.05)`;
       circle({ x: 0, y: 0 }, radius * scale);
       g.fill();
-      g.lineDashOffset = -time / 90;
-      ring({ x: 0, y: 0 }, radius * scale, 'rgba(127,216,255,.5)', [7, 9]);
-      g.lineDashOffset = 0;
+      for (const share of [0.33, 0.66]) ring({ x: 0, y: 0 }, radius * scale * share, `rgba(${COLORS.area},.2)`, [], 1);
+      // The radar sweep.
+      if (g.createConicGradient) {
+        const c = project({ x: 0, y: 0 });
+        const sweep = g.createConicGradient((time / 1400) % (Math.PI * 2), c.x, c.y);
+        sweep.addColorStop(0, `rgba(${COLORS.area},0)`);
+        sweep.addColorStop(0.82, `rgba(${COLORS.area},0)`);
+        sweep.addColorStop(1, `rgba(${COLORS.area},.22)`);
+        g.fillStyle = sweep;
+        circle({ x: 0, y: 0 }, radius * scale);
+        g.fill();
+      }
+      ring({ x: 0, y: 0 }, radius * scale, `rgba(${COLORS.area},.75)`, [7, 9]);
+
+      // Hunters are triangles, you are an arrow, runners are circles.
+      const shape = (p: Point, points: number[][], color: string, turn = 0) => {
+        const s = project(p);
+        g.save();
+        g.translate(s.x, s.y);
+        g.rotate(turn);
+        g.beginPath();
+        points.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+        g.closePath();
+        g.lineWidth = 3;
+        g.lineJoin = 'round';
+        g.strokeStyle = COLORS.edge;
+        g.stroke();
+        g.fillStyle = color;
+        g.fill();
+        g.restore();
+      };
 
       // Coins are small diamonds, so they are never mistaken for players.
       g.fillStyle = COLORS.coin;
@@ -147,23 +184,41 @@ export function Field({ session }: { session: Session }) {
 
       const visible = session.visible;
       // A vanished player is forgotten, so they reappear where they are, not where they were.
-      for (const id of shown.keys()) if (id !== 'me' && !visible.some((p) => p.id === id)) shown.delete(id);
+      for (const id of shown.keys()) {
+        if (id === 'me' || visible.some((p) => p.id === id)) continue;
+        shown.delete(id);
+        tails.delete(id);
+      }
+      // Only the two nearest are named, so names never pile up.
+      const named = [...visible]
+        .sort((a, b) => distance(a.seen!, session.me.position) - distance(b.seen!, session.me.position))
+        .slice(0, 2);
       for (const p of visible) {
         const at = ease(p.id, p.seen!);
         if (p.role === 'hunter') {
-          g.fillStyle = 'rgba(255,61,104,.12)';
+          g.fillStyle = `${COLORS.hunter}1f`;
           circle(at, CATCH_RADIUS * scale);
           g.fill();
-          ring(at, CATCH_RADIUS * scale, 'rgba(255,61,104,.7)');
-          dot(at, 9, COLORS.hunter, true);
-        } else dot(at, 8, COLORS.ember, true);
-        label(at, p.name);
+          ring(at, CATCH_RADIUS * scale, `${COLORS.hunter}b3`);
+          shape(at, [[0, -12], [11, 8], [-11, 8]], COLORS.hunter);
+        } else {
+          const tail = tails.get(p.id) ?? [];
+          const lastSeen = tail[tail.length - 1];
+          if (!lastSeen || distance(lastSeen, p.seen!) > 0.5) tails.set(p.id, [...tail, p.seen!].slice(-5));
+          tail.forEach((spot, i) => {
+            g.globalAlpha = (i + 1) / (tail.length + 3);
+            dot(spot, 4, COLORS.ember);
+          });
+          g.globalAlpha = 1;
+          dot(at, 8, COLORS.ember, true);
+        }
+        if (named.includes(p)) label(at, p.name);
       }
 
       const me = ease('me', session.me.position);
       const hunting = session.self.role === 'hunter';
       const color = hunting ? COLORS.hunter : session.hidden ? COLORS.ice : COLORS.ember;
-      if (hunting) ring(me, CATCH_RADIUS * scale, 'rgba(255,61,104,.7)');
+      if (hunting) ring(me, CATCH_RADIUS * scale, `${COLORS.hunter}b3`);
       if (session.hidden) ring(me, 19, COLORS.ice, [3, 5]);
       else {
         const wave = (time / 900) % 1;
@@ -182,18 +237,37 @@ export function Field({ session }: { session: Session }) {
         g.arc(s.x, s.y, 19, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - left / 3));
         g.stroke();
       }
-      dot(me, 10, color, true);
-      dot(me, 3.5, '#fff');
+      from ??= session.me.position;
+      if (distance(from, session.me.position) > 1.5) {
+        heading = Math.atan2(session.me.position.x - from.x, session.me.position.y - from.y);
+        from = session.me.position;
+      }
+      shape(me, [[0, -14], [10, 11], [0, 5], [-10, 11]], color, heading);
     };
     request = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(request);
-  }, [session, center, radius]);
+  }, [session, center, radius, look]);
 
   return (
     <div className="field">
       <div ref={holder} className="map" />
       <canvas ref={canvas} />
-      {center && <SatelliteButton className="layer-toggle glass" onChange={(on) => map.current?.setSatellite(on)} />}
+      <div className="map-tools">
+        <button
+          type="button"
+          className="glass"
+          onClick={() => {
+            const next = look === 'day' ? 'night' : 'day';
+            saveTheme(next);
+            setLook(next);
+            map.current?.restyle();
+            document.querySelector('.game')?.setAttribute('data-look', next);
+          }}
+        >
+          {look === 'day' ? 'Night' : 'Day'}
+        </button>
+        {center && <SatelliteButton className="glass" onChange={() => map.current?.restyle()} />}
+      </div>
     </div>
   );
 }

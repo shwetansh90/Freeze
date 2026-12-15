@@ -14,8 +14,18 @@ export const saveSeat = (seat: Seat) => sessionStorage.setItem('blink:seat', JSO
 export const clearSeat = () => sessionStorage.removeItem('blink:seat');
 
 export const bestScore = () => read<number>(localStorage, 'blink:best') ?? 0;
-/** Satellite is the default, so buildings show on a campus. */
-export const wantsSatellite = () => read<boolean>(localStorage, 'blink:satellite') ?? true;
+export type Theme = 'day' | 'night';
+/** Light by day so it reads in sunlight, dark after sunset, unless the player chose. */
+export const theme = (): Theme => {
+  const chosen = read<Theme>(localStorage, 'blink:theme');
+  if (chosen) return chosen;
+  const hour = new Date().getHours();
+  return hour >= 7 && hour < 18 ? 'day' : 'night';
+};
+export const saveTheme = (t: Theme) => localStorage.setItem('blink:theme', JSON.stringify(t));
+
+/** A quiet map is the default; satellite is one tap away. */
+export const wantsSatellite = () => read<boolean>(localStorage, 'blink:satellite') ?? false;
 export const saveSatellite = (on: boolean) => localStorage.setItem('blink:satellite', JSON.stringify(on));
 
 export function saveScore(coins: number) {

@@ -13,7 +13,7 @@ export function SatelliteButton({ className, onChange }: { className: string; on
         onChange(!on);
       }}
     >
-      {on ? 'Streets' : 'Satellite'}
+      {on ? 'Map' : 'Satellite'}
     </button>
   );
 }

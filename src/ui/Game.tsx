@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Session } from '../engine/session';
 import { SimSensors, type Sensors } from '../sensors/sensors';
+import { theme } from '../storage';
 import { Field } from './Field';
 import { Close, SoundButton } from './icons';
 
@@ -50,7 +51,7 @@ export function Game({ session, sensors, onQuit }: { session: Session; sensors: 
   }, [role]);
 
   return (
-    <main className={`game ${state.tone}`}>
+    <main className={`game ${state.tone}`} data-look={theme()}>
       <Field session={session} />
       <div className="vignette" />
 

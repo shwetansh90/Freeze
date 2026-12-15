@@ -34,7 +34,7 @@ export function AreaMap({ center, radius }: { center: LatLng; radius: number }) 
       <i className="area-ring" />
       <i className="area-you" />
       <figcaption>{radius} m radius</figcaption>
-      <SatelliteButton className="area-layer" onChange={(on) => map.current?.setSatellite(on)} />
+      <SatelliteButton className="area-layer" onChange={() => map.current?.restyle()} />
     </figure>
   );
 }
