@@ -123,9 +123,9 @@ export function App() {
       window.scrollTo(0, 0);
     });
 
-  const startGame = (mode: ModeId, radius: number, built: Built[]) => {
+  const startGame = (mode: ModeId, radius: number, built: Built[], hunters?: string[]) => {
     const { session, sensors } = run.current!;
-    session.start(mode, Date.now() % 100000, (sensors as PhoneSensors).here!, radius, built);
+    session.start(mode, Date.now() % 100000, (sensors as PhoneSensors).here!, radius, built, hunters);
   };
 
   const r = run.current;

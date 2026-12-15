@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { MAX_PLAYERS, MODES, codename, setupFor, type ModeId } from '../engine/rules';
+import { MAX_HUNTERS, MAX_PLAYERS, MODES, codename, setupFor, type ModeId } from '../engine/rules';
 import { MAX_BUILT, type Built, type Session } from '../engine/session';
 import { saveBuildings, savedBuildings } from '../storage';
 import { BuildEditor } from './BuildEditor';
@@ -21,7 +21,7 @@ type Props = {
   code: string;
   host: boolean;
   here: LatLng | null;
-  onStart: (mode: ModeId, radius: number, built: Built[]) => void;
+  onStart: (mode: ModeId, radius: number, built: Built[], hunters?: string[]) => void;
   onLeave: () => void;
 };
 
@@ -29,6 +29,9 @@ export function Lobby({ session, code, host, here, onStart, onLeave }: Props) {
   const [mode, setMode] = useState<ModeId>('snap');
   const [picked, setPicked] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
+  const [choosing, setChoosing] = useState(false);
+  const [how, setHow] = useState<'spin' | 'pick'>('spin');
+  const [chosen, setChosen] = useState<string[]>([]);
   const players = [...session.players.values()];
   const setup = setupFor(players.length);
   const radius = picked ?? setup.radius;
@@ -135,10 +138,64 @@ export function Lobby({ session, code, host, here, onStart, onLeave }: Props) {
           </section>
 
           <div className="dock">
-            <button className="button primary" disabled={players.length < 2 || !here} onClick={() => onStart(mode, radius, nearby.slice(-MAX_BUILT))}>
+            <button className="button primary" disabled={players.length < 2 || !here} onClick={() => setChoosing(true)}>
               {players.length < 2 ? 'Waiting for a friend…' : 'Start game'}
             </button>
           </div>
+          {choosing && (
+            <div className="choose" role="dialog" aria-label="Who will hunt?">
+              <h2>Who will hunt?</h2>
+              <div className="chips">
+                <button className={how === 'spin' ? 'chip on' : 'chip'} aria-pressed={how === 'spin'} onClick={() => setHow('spin')}>
+                  Spin the wheel
+                </button>
+                <button className={how === 'pick' ? 'chip on' : 'chip'} aria-pressed={how === 'pick'} onClick={() => setHow('pick')}>
+                  I’ll choose
+                </button>
+              </div>
+              {how === 'spin' ? (
+                <p className="muted">
+                  The wheel picks {setup.hunters} hunter{setup.hunters > 1 ? 's' : ''} at random, and everyone has the same chance. Then a 30 second head start begins.
+                </p>
+              ) : (
+                <>
+                  <p className="muted">
+                    Tap who hunts: {chosen.length} of up to {Math.min(MAX_HUNTERS, players.length - 1)}.
+                  </p>
+                  <ul className="roster">
+                    {players.map((p) => {
+                      const on = chosen.includes(p.id);
+                      return (
+                        <li key={p.id} className={on ? 'me' : ''}>
+                          <button
+                            type="button"
+                            className="pick-row"
+                            aria-pressed={on}
+                            disabled={!on && chosen.length >= Math.min(MAX_HUNTERS, players.length - 1)}
+                            onClick={() => setChosen(on ? chosen.filter((id) => id !== p.id) : [...chosen, p.id])}
+                          >
+                            <Avatar name={p.name} />
+                            <span>{p.name}</span>
+                            <b>{on ? 'Hunter' : ''}</b>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </>
+              )}
+              <button
+                className="button primary"
+                disabled={how === 'pick' && chosen.length === 0}
+                onClick={() => onStart(mode, radius, nearby.slice(-MAX_BUILT), how === 'pick' ? chosen : undefined)}
+              >
+                {how === 'spin' ? 'Spin and start' : 'Start with these hunters'}
+              </button>
+              <button className="link" onClick={() => setChoosing(false)}>
+                Back
+              </button>
+            </div>
+          )}
         </>
       ) : (
         <p className="waiting">

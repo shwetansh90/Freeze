@@ -32,6 +32,22 @@ const TUNES: Record<GameEvent, number[]> = {
 };
 const BUZZ: Partial<Record<GameEvent, number | number[]>> = { caught: [200, 80, 200], near: [60, 60, 60], blink: 150, hidden: 30, mega: [30, 40, 30], zone: [90, 50, 90] };
 
+/** A short click for each name the wheel passes. */
+export function tickSound() {
+  if (!audio || muted) return;
+  const at = audio.currentTime;
+  const tone = audio.createOscillator();
+  const volume = audio.createGain();
+  tone.type = 'square';
+  tone.frequency.value = 900;
+  volume.gain.setValueAtTime(0.05, at);
+  volume.gain.exponentialRampToValueAtTime(0.001, at + 0.04);
+  tone.connect(volume).connect(audio.destination);
+  tone.start(at);
+  tone.stop(at + 0.05);
+  navigator.vibrate?.(8);
+}
+
 export function play(event: GameEvent) {
   const buzz = BUZZ[event];
   if (buzz) navigator.vibrate?.(buzz);

@@ -9,6 +9,7 @@ stands still for 3 seconds disappears from the hunters' map.
 ## Features
 - 2 to 20 players, game codes and invite links, a unique codename for each player
 - Classic closing zone: the area shrinks, outside it health drains and you die after 15 s; more coins as the game goes on, plus mega coins worth 3
+- Starting a game: the host picks who hunts by hand or spins a wheel (fair seeded shuffle, same result on every phone), then a 30 second head start begins
 - A reactive soundtrack: slow drone and far-off bells when still, a pulse that speeds up when you run, a heartbeat when hidden with a hunter close
 - A self-playing preview on the front page: two computer runners and a hunter on the real campus
 - Follow camera behind your player, or the whole area at a tap; 3D player figures

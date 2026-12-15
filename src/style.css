@@ -197,3 +197,27 @@ i.red { background: var(--hunter); box-shadow: 0 0 8px #ff3d6888; }
 /* Outside the closing zone: the screen edge pulses red. */
 .game.burning .vignette { animation: burn .9s ease-in-out infinite; box-shadow: inset 0 0 130px #ff3d68cc; }
 @keyframes burn { 50% { box-shadow: inset 0 0 70px #ff3d68aa; } }
+
+/* Choosing the hunters. */
+.choose { position: fixed; z-index: 15; inset: 0; background: var(--bg); padding: max(18px, env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 14px; overflow-y: auto; max-width: 440px; margin: 0 auto; }
+.choose h2 { font-size: 26px; margin-top: 8px; }
+.choose .roster { max-height: 46vh; overflow-y: auto; }
+.pick-row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; }
+.pick-row span { flex: 1; font-weight: 600; }
+.pick-row b { color: var(--ember); font-size: 13px; }
+.pick-row:disabled { opacity: .4; }
+
+.reveal { position: absolute; z-index: 20; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px; text-align: center; background: radial-gradient(90% 50% at 50% 30%, #ff7a2f33, transparent 70%), #0b101cf5; color: var(--text); }
+.reveal small { letter-spacing: .26em; text-transform: uppercase; color: var(--ember); font-weight: 700; font-size: 13px; }
+.reveal h2 { font-size: clamp(32px, 10vw, 44px); line-height: 1.05; }
+.reveal h2.is-hunter { color: var(--hunter); }
+.reveal p { color: var(--muted); max-width: 30ch; }
+.reel { width: min(100%, 360px); display: grid; gap: 8px; list-style: none; }
+.reel li { display: flex; align-items: center; gap: 14px; padding: 12px 18px; border-radius: 18px; background: var(--surface); border: 1px solid var(--line); font-weight: 600; font-size: 18px; text-align: left; }
+.reel li.on { border-color: var(--ember); background: #ff7a2f1f; font-size: 22px; box-shadow: 0 0 40px -10px #ff7a2f; }
+.chosen { width: min(100%, 360px); display: grid; gap: 8px; list-style: none; }
+.chosen li { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-radius: 16px; background: var(--surface); border: 1px solid var(--hunter); text-align: left; font-weight: 600; }
+.chosen li span { flex: 1; }
+.chosen li b { color: var(--hunter); font-size: 12px; text-transform: uppercase; letter-spacing: .1em; }
+.game[data-look='day'] .reveal { background: radial-gradient(90% 50% at 50% 30%, #ff7a2f33, transparent 70%), #fbf3eaf5; color: #0b101c; }
+.game[data-look='day'] .reel li, .game[data-look='day'] .chosen li { background: #ffffff; }

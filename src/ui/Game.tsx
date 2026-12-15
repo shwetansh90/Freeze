@@ -3,6 +3,7 @@ import type { Session } from '../engine/session';
 import { SimSensors, type Sensors } from '../sensors/sensors';
 import { theme } from '../storage';
 import { Field } from './Field';
+import { Reveal } from './Reveal';
 import { Score, moodFor, type Scene } from './score';
 import { context, isMuted } from './sound';
 import { Close, SoundButton } from './icons';
@@ -71,6 +72,7 @@ export function Game({ session, sensors, onQuit }: { session: Session; sensors: 
     <main className={`game ${state.tone}${burning ? ' burning' : ''}`} data-look={theme()}>
       <Field session={session} />
       <div className="vignette" />
+      {session.revealLeft > 0 && <Reveal session={session} />}
 
       <div className={blind ? 'lids shut' : 'lids'} aria-hidden={!blind}>
         <i />

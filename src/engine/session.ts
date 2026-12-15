@@ -1,8 +1,8 @@
 // One device's view of a game. Each phone owns its own player: it decides when it is
 // hidden, what it collected and whether it was caught. A hidden player sends nothing.
 import {
-  CATCH_RADIUS, COIN_RADIUS, HIDE_AFTER, MAX_ACCURACY, MAX_HUNTERS, RESPAWN_SECONDS, STALE_HUNTER, VISIBLE_FOR, ZONE_REGEN, ZONE_SECONDS,
-  MEGA_RADIUS, MEGA_VALUE, activeCoins, blinkAt, classicCoins, codename, coinAt, coinTarget, distance, isMega, modeById, setupFor, zoneAt, type ModeId, type Point,
+  CATCH_RADIUS, COIN_RADIUS, HIDE_AFTER, MAX_ACCURACY, MAX_HUNTERS, HEAD_START, RESPAWN_SECONDS, STALE_HUNTER, VISIBLE_FOR, ZONE_REGEN, ZONE_SECONDS,
+  MEGA_RADIUS, MEGA_VALUE, activeCoins, blinkAt, classicCoins, codename, coinAt, coinTarget, distance, isMega, modeById, pickHunters, revealFor, setupFor, zoneAt, type ModeId, type Point,
 } from './rules';
 import type { Message, Transport } from '../net/transport';
 
@@ -40,6 +40,9 @@ export type Start = {
   built?: Built[];
   /** Classic: the area closes in and the outside hurts. */
   zone?: boolean;
+  /** How the hunters were chosen, and how long the reveal runs before the head start begins. */
+  pick?: 'spin' | 'chosen';
+  reveal?: number;
 };
 
 export type Input = { position: Point; accuracy: number; walking: boolean };
@@ -111,22 +114,33 @@ export class Session {
     this.hello(true);
   }
 
-  /** Host only: pick the hunters and tell everyone. */
-  start(mode: ModeId, seed: number, center?: { lat: number; lng: number }, radius?: number, built?: Built[]) {
+  /**
+   * Host only: choose the hunters and tell everyone. With `chosen` the host picked them by hand;
+   * without it the wheel decides, fairly, from the seed.
+   */
+  start(mode: ModeId, seed: number, center?: { lat: number; lng: number }, radius?: number, built?: Built[], chosen?: string[]) {
     const players = [...this.players.values()].map(({ id, name }) => ({ id, name }));
     const setup = setupFor(players.length);
-    const order = [...players].sort((a, b) => hash(a.id + seed) - hash(b.id + seed));
-    const hunters = order.slice(0, Math.min(setup.hunters, players.length - 1)).map((p) => p.id);
+    const most = Math.min(MAX_HUNTERS, players.length - 1);
+    const known = new Set(players.map((p) => p.id));
+    const by = [...new Set(chosen ?? [])].filter((id) => known.has(id)).slice(0, most);
+    const pick = by.length > 0 ? 'chosen' : 'spin';
+    const hunters = pick === 'chosen' ? by : pickHunters(players.map((p) => p.id), Math.min(setup.hunters, most), seed);
     const area = radius ?? setup.radius;
-    const game: Start = { seed, mode, radius: area, headStart: area > 60 ? 60 : 30, hunters, players, center, built, zone: true };
+    const game: Start = {
+      seed, mode, radius: area, headStart: HEAD_START, hunters, players, center, built, zone: true,
+      pick, reveal: revealFor(pick, hunters.length),
+    };
     this.opts.transport.send({ type: 'start', game });
     this.begin(game);
   }
 
-  begin(game: Start, now = Date.now() / 1000) {
+  /** `reveal` seconds of choosing the hunters come first, so the clock starts below zero. */
+  begin(game: Start, now = Date.now() / 1000, withReveal = true) {
+    const reveal = withReveal ? game.reveal ?? 0 : 0;
     this.game = game;
-    this.startedAt = now;
-    this.elapsed = 0;
+    this.startedAt = now + reveal;
+    this.elapsed = -reveal;
     this.taken.clear();
     this.trail = [];
     this.trails.clear();
@@ -146,10 +160,14 @@ export class Session {
     return modeById(this.game?.mode ?? 'demo');
   }
   get remaining() {
-    return this.game ? Math.max(0, this.mode.minutes * 60 + this.game.headStart - this.elapsed) : 0;
+    return this.game ? Math.max(0, this.mode.minutes * 60 + this.game.headStart - Math.max(0, this.elapsed)) : 0;
   }
   get headStartLeft() {
-    return this.game ? Math.max(0, this.game.headStart - this.elapsed) : 0;
+    return this.game ? Math.max(0, Math.min(this.game.headStart, this.game.headStart - this.elapsed)) : 0;
+  }
+  /** Seconds of the hunter reveal still to run. */
+  get revealLeft() {
+    return this.game ? Math.max(0, -this.elapsed) : 0;
   }
   get blink() {
     return blinkAt(Math.max(0, this.elapsed - (this.game?.headStart ?? 0)), this.mode);
@@ -233,6 +251,7 @@ export class Session {
     this.elapsed = now - this.startedAt;
     const dt = Math.min(1, Math.max(0, this.elapsed - before));
     const self = this.self;
+    if (this.elapsed < 0) return; // still choosing the hunters
 
     if (this.blink.on && !this.wasBlink) this.events.push('blink');
     this.wasBlink = this.blink.on;
@@ -376,7 +395,7 @@ export class Session {
   }
 
   private resume(m: Extract<Message, { type: 'resume' }>, now = Date.now() / 1000) {
-    this.begin(m.game, now - m.elapsed);
+    this.begin(m.game, now - m.elapsed, false);
     this.elapsed = m.elapsed;
     this.taken = new Set(m.taken);
     for (const { id, role, coins } of m.players) {
@@ -473,10 +492,4 @@ export class Session {
     this.opts.transport.send({ type: 'bye', id: this.id });
     this.opts.transport.close();
   }
-}
-
-function hash(text: string) {
-  let h = 2166136261;
-  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
-  return h >>> 0;
 }

@@ -53,6 +53,40 @@ export function setupFor(players: number) {
 
 export const coinTarget = (players: number) => Math.max(6, players + 3);
 
+/** The wheel spends this long on each hunter, then everyone sees the result for a moment. */
+export const SPIN_EACH = 4.5;
+export const SPIN_HOLD = 2.5;
+export const CHOSEN_REVEAL = 3.5;
+/** Seconds hunters stay blind and runners scatter, counted after the reveal. */
+export const HEAD_START = 30;
+
+export const revealFor = (pick: 'spin' | 'chosen', hunters: number) => (pick === 'spin' ? SPIN_EACH * hunters + SPIN_HOLD : CHOSEN_REVEAL);
+
+/**
+ * Picks `count` different hunters fairly: a seeded shuffle of everyone, so every player has the
+ * same chance and the host's phone, not each phone, decides.
+ */
+export function pickHunters(ids: string[], count: number, seed: number): string[] {
+  const order = [...ids].sort();
+  const next = random(Math.imul(seed >>> 0, 2654435761) >>> 0);
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(next() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  return order.slice(0, Math.max(0, Math.min(count, order.length)));
+}
+
+/**
+ * Where the spinning wheel is: how many steps it has moved through `n` names. It starts fast,
+ * slows down, and stops exactly on `target` when progress reaches 1.
+ */
+export function reelPos(progress: number, n: number, target: number) {
+  const p = Math.min(1, Math.max(0, progress));
+  const steps = 4 * n + target;
+  return steps * (1 - (1 - p) ** 3);
+}
+export const reelAt = (progress: number, n: number, target: number) => Math.floor(reelPos(progress, n, target) + 1e-9) % n;
+
 /** A mega coin is worth this many coins. */
 export const MEGA_VALUE = 3;
 export const MEGA_RADIUS = 8;

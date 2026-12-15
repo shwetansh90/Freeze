@@ -160,7 +160,7 @@ describe('dropping out and coming back', () => {
     const a = phone(hub, 'a');
     let b = phone(hub, 'b');
     a.start('snap', 1, undefined, 150);
-    expect(a.game).toMatchObject({ radius: 150, headStart: 60 });
+    expect(a.game).toMatchObject({ radius: 150, headStart: 30 });
     const role = a.players.get('b')!.role;
     a.players.get('b')!.coins = 4;
     b.close();
