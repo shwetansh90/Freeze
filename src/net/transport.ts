@@ -21,7 +21,7 @@ export type Message =
       taken: number[];
       players: { id: string; role: Role; coins: number }[];
     }
-  | { type: 'pos'; id: string; role: 'runner' | 'hunter'; p: Point }
+  | { type: 'pos'; id: string; role: 'runner' | 'hunter'; p: Point; f?: number }
   | { type: 'hidden'; id: string }
   | { type: 'coin'; n: number; by: string; coins: number }
   | { type: 'caught'; id: string; coins: number; role: 'hunter' | 'out' };

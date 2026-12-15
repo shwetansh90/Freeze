@@ -6,6 +6,7 @@ import type { Session } from '../engine/session';
 import { toLatLng } from '../sensors/sensors';
 import type { GameMap, Insets } from './map';
 import { SatelliteButton } from './SatelliteButton';
+import { setFloorGlow } from './buildings';
 
 const PALETTE = {
   day: { ember: '#d9660f', cream: '#0b101c', hunter: '#d92d55', coin: '#d99500', edge: '#ffffff', area: '217,102,15', label: '#ffffffee', ink: '#0b101c' },
@@ -39,6 +40,7 @@ export function Field({ session, compact = false }: { session: Session; compact?
   const canvas = useRef<HTMLCanvasElement>(null);
   const holder = useRef<HTMLDivElement>(null);
   const map = useRef<GameMap | null>(null);
+  const floorLit = useRef('');
   const [chase, setChase] = useState(!compact);
   const chasing = useRef(chase);
   chasing.current = chase;
@@ -97,6 +99,13 @@ export function Field({ session, compact = false }: { session: Session; compact?
       const tall = height - INSETS.top - INSETS.bottom;
       const flat = Math.max(0.1, Math.min(width - 28, tall) / (radius * 2.14));
       const gm = center ? map.current : null;
+      // The floor you stand on lights up on the building.
+      const bld = session.building;
+      const glowKey = bld && session.floor >= 0 ? `${bld.index}:${session.floor}` : '';
+      if (gm && glowKey !== floorLit.current) {
+        floorLit.current = glowKey;
+        setFloorGlow(gm.map, bld ? { index: bld.index, floor: session.floor } : null);
+      }
       if (gm && center && chasing.current) gm.follow(toLatLng(center, session.me.position), (heading * 180) / Math.PI, step);
       // Ground far behind a tilted camera projects nonsense, so pull it up to just off screen.
       let clamp = (p: Point) => p;
@@ -244,6 +253,8 @@ export function Field({ session, compact = false }: { session: Session; compact?
       // Coins are small diamonds, so they are never mistaken for players.
       for (const coin of session.coins) {
         const s = project(coin.at);
+        const other = coin.floor !== session.floor;
+        g.globalAlpha = other ? 0.3 : 1;
         // Coins hover and spin.
         const y = s.y - (gm ? 11 + Math.sin(time / 380 + coin.n) * 3 : 0);
         const big = coin.mega ? 1.9 : 1;
@@ -282,6 +293,14 @@ export function Field({ session, compact = false }: { session: Session; compact?
           g.fillText('×3', s.x, y - 18);
           g.textAlign = 'start';
         }
+        if (other) {
+          g.font = '700 10px "Space Grotesk", sans-serif';
+          g.textAlign = 'center';
+          g.fillStyle = COLORS.ink;
+          g.fillText(`F${coin.floor}`, s.x, y + 20);
+          g.textAlign = 'start';
+        }
+        g.globalAlpha = 1;
       }
 
       const visible = session.visible;
@@ -297,6 +316,7 @@ export function Field({ session, compact = false }: { session: Session; compact?
         .slice(0, 2);
       for (const p of visible) {
         const at = ease(p.id, p.seen!);
+        g.globalAlpha = p.floor !== session.floor ? 0.35 : 1;
         if (p.role === 'hunter') {
           g.fillStyle = `${COLORS.hunter}1f`;
           ground(at, CATCH_RADIUS);
@@ -316,7 +336,8 @@ export function Field({ session, compact = false }: { session: Session; compact?
           g.globalAlpha = 1;
           figure(at, COLORS.ember, false, distance(at, p.seen!) > 0.4);
         }
-        if (named.includes(p)) label(at, p.name);
+        if (named.includes(p)) label(at, p.floor !== session.floor ? `${p.name} · F${p.floor}` : p.name);
+        g.globalAlpha = 1;
       }
 
       const me = ease('me', session.me.position);

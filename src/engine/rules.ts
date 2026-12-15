@@ -87,6 +87,9 @@ export function reelPos(progress: number, n: number, target: number) {
 }
 export const reelAt = (progress: number, n: number, target: number) => Math.floor(reelPos(progress, n, target) + 1e-9) % n;
 
+/** Which floor a coin lies on: always the ground outside, anywhere in a block inside it. */
+export const coinFloor = (n: number, floors: number) => floors > 1 ? ((Math.imul(n + 7, 2654435761) >>> 16) & 0xffff) % floors : 0;
+
 /** A mega coin is worth this many coins. */
 export const MEGA_VALUE = 3;
 export const MEGA_RADIUS = 8;

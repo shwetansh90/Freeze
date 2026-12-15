@@ -114,6 +114,7 @@ export function Game({ session, sensors, onQuit }: { session: Session; sensors: 
           <p className="banner cream">The zone starts closing in {Math.ceil(zone.startsIn)} s</p>
         )}
         {!burning && zone.on && zone.closing && edge < 20 && role !== 'out' && <p className="banner danger">Zone edge {Math.max(0, Math.round(edge))} m away, move in</p>}
+        {session.building && !starting && <p className="banner cream">{session.building.floors} floors: pick yours. Hunters only catch on the same floor.</p>}
         {session.me.accuracy > 20 && <p className="banner">Weak GPS: catching is paused</p>}
       </div>
 
@@ -121,6 +122,19 @@ export function Game({ session, sensors, onQuit }: { session: Session; sensors: 
         <div className="flash" role="alert">
           <strong>{session.lastOut === 'zone' ? 'ZONED OUT' : 'CAUGHT'}</strong>
           <span>{role === 'hunter' ? 'You’re a hunter now' : session.lastOut === 'zone' ? 'The zone got you. Back in 60 seconds' : 'Back in 60 seconds'}</span>
+        </div>
+      )}
+
+      {session.building && role !== 'out' && (
+        <div className="floors glass" role="group" aria-label="Floor">
+          <button aria-label="Go up a floor" disabled={session.floor >= session.building.floors - 1} onClick={() => session.setFloor(session.floor + 1)}>
+            ▲
+          </button>
+          <b>{session.floor === 0 ? 'G' : session.floor}</b>
+          <small>of {session.building.floors - 1}</small>
+          <button aria-label="Go down a floor" disabled={session.floor <= 0} onClick={() => session.setFloor(session.floor - 1)}>
+            ▼
+          </button>
         </div>
       )}
 

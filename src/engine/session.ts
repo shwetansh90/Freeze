@@ -2,9 +2,10 @@
 // hidden, what it collected and whether it was caught. A hidden player sends nothing.
 import {
   CATCH_RADIUS, COIN_RADIUS, HIDE_AFTER, MAX_ACCURACY, MAX_HUNTERS, HEAD_START, RESPAWN_SECONDS, STALE_HUNTER, VISIBLE_FOR, ZONE_REGEN, ZONE_SECONDS,
-  MEGA_RADIUS, MEGA_VALUE, activeCoins, blinkAt, classicCoins, codename, coinAt, coinTarget, distance, isMega, modeById, pickHunters, revealFor, setupFor, zoneAt, type ModeId, type Point,
+  MEGA_RADIUS, MEGA_VALUE, activeCoins, coinFloor, blinkAt, classicCoins, codename, coinAt, coinTarget, distance, isMega, modeById, pickHunters, revealFor, setupFor, zoneAt, type ModeId, type Point,
 } from './rules';
 import type { Message, Transport } from '../net/transport';
+import { floorsAt } from '../ui/campus';
 
 export type Role = 'runner' | 'hunter' | 'out';
 
@@ -15,6 +16,8 @@ export type Player = {
   coins: number;
   seen: Point | null;
   seenAt: number;
+  /** The floor they were on when last seen. */
+  floor: number;
   away: number | null; // game time at which their phone dropped
 };
 
@@ -67,6 +70,8 @@ export class Session {
   taken = new Set<number>();
   me: Input = { position: { x: 0, y: 0 }, accuracy: 0, walking: false };
   hidden = false;
+  /** 0 is the ground floor. Only inside a building with floors can it be anything else. */
+  floor = 0;
   over = false;
   winner: 'hunters' | 'coins' | null = null;
   respawnAt = 0;
@@ -98,7 +103,7 @@ export class Session {
   }
 
   private blank(id: string, name: string): Player {
-    return { id, name, role: 'runner', coins: 0, seen: null, seenAt: -Infinity, away: null };
+    return { id, name, role: 'runner', coins: 0, seen: null, seenAt: -Infinity, floor: 0, away: null };
   }
 
   get self(): Player {
@@ -196,18 +201,19 @@ export class Session {
     return (this.health / 100) * ZONE_SECONDS;
   }
 
-  get coins(): { n: number; at: Point; mega: boolean }[] {
+  get coins(): { n: number; at: Point; mega: boolean; floor: number }[] {
     if (!this.game) return [];
     const { seed, radius, players } = this.game;
-    if (!this.zone.on) return activeCoins(this.taken, coinTarget(players.length)).map((n) => ({ n, at: coinAt(seed, n, radius), mega: false }));
+    if (!this.zone.on) return activeCoins(this.taken, coinTarget(players.length)).map((n) => ({ n, at: coinAt(seed, n, radius), mega: false, floor: 0 }));
     // Classic: more coins as the game goes on, some of them mega, all inside the closing zone.
     const want = classicCoins(players.length, this.elapsed - this.game.headStart);
     const zr = this.zoneRadius;
-    const found: { n: number; at: Point; mega: boolean }[] = [];
+    const found: { n: number; at: Point; mega: boolean; floor: number }[] = [];
+    const centre = this.game.center;
     for (let n = 0; found.length < want && n < 4000; n++) {
       if (this.taken.has(n)) continue;
       const at = coinAt(seed, n, radius);
-      if (Math.hypot(at.x, at.y) <= zr) found.push({ n, at, mega: isMega(n) });
+      if (Math.hypot(at.x, at.y) <= zr) found.push({ n, at, mega: isMega(n), floor: centre ? coinFloor(n, floorsAt(centre, at)?.floors ?? 1) : 0 });
     }
     return found;
   }
@@ -234,10 +240,26 @@ export class Session {
     return this.closeSince === null ? 0 : Math.min(1, (this.elapsed - this.closeSince) / this.opts.catchAfter);
   }
 
+  /** The academic block you are standing in, and how many floors it has. */
+  get building(): { index: number; floors: number } | null {
+    const centre = this.game?.center;
+    return centre ? floorsAt(centre, this.me.position) : null;
+  }
+
+  /** Move to another floor of the building you are in. Outside, there is only the ground. */
+  setFloor(floor: number) {
+    const top = (this.building?.floors ?? 1) - 1;
+    const next = Math.max(0, Math.min(top, Math.round(floor)));
+    if (next === this.floor) return;
+    this.floor = next;
+    this.lastSent = -Infinity; // tell the hunters at once
+  }
+
   get nearestHunter(): number | null {
     let best: number | null = null;
     for (const p of this.players.values()) {
       if (p.id === this.id || p.role !== 'hunter' || !p.seen || this.elapsed - p.seenAt > STALE_HUNTER) continue;
+      if (p.floor !== this.floor) continue; // a hunter on another floor can't reach you
       const d = distance(p.seen, this.me.position);
       if (best === null || d < best) best = d;
     }
@@ -247,6 +269,7 @@ export class Session {
   tick(input: Input, now = Date.now() / 1000) {
     this.me = input;
     if (!this.game || this.over) return;
+    if (this.floor > 0 && !this.building) this.floor = 0; // walked out of the building
     const before = this.elapsed;
     this.elapsed = now - this.startedAt;
     const dt = Math.min(1, Math.max(0, this.elapsed - before));
@@ -327,7 +350,7 @@ export class Session {
 
   private collect(position: Point) {
     for (const coin of this.coins) {
-      if (distance(coin.at, position) > (coin.mega ? MEGA_RADIUS : COIN_RADIUS)) continue;
+      if (coin.floor !== this.floor || distance(coin.at, position) > (coin.mega ? MEGA_RADIUS : COIN_RADIUS)) continue;
       this.taken.add(coin.n);
       this.self.coins += coin.mega ? MEGA_VALUE : 1;
       this.events.push(coin.mega ? 'mega' : 'coin');
@@ -368,7 +391,7 @@ export class Session {
     if (role === 'out' || (role === 'runner' && this.hidden)) return;
     this.lastSent = this.elapsed;
     this.opts.transport.send(
-      { type: 'pos', id: this.id, role, p: input.position },
+      { type: 'pos', id: this.id, role, p: input.position, f: this.floor },
       role === 'hunter' ? 'all' : 'hunters',
     );
   }
@@ -473,6 +496,7 @@ export class Session {
       p.away = null;
       p.role = m.role;
       p.seen = m.p;
+      p.floor = m.f ?? 0;
       p.seenAt = this.elapsed;
     } else if (m.type === 'hidden') {
       p.seenAt = -Infinity;

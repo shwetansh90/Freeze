@@ -6,7 +6,7 @@ import * as maplibregl from 'maplibre-gl';
 import { Protocol } from 'pmtiles';
 import type { Built } from '../engine/session';
 import type { Theme } from '../storage';
-import { REPLACED, blocks, courts, names, onCampus, pitch, rooftops, trees } from './campus';
+import { REPLACED, blocks, courts, floorGlow, floorLines, names, onCampus, pitch, rooftops, trees } from './campus';
 
 const HOST = 'https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com';
 const FALLBACK = '2026-11-18.0';
@@ -86,6 +86,10 @@ function addCampus(map: maplibregl.Map, look: Theme) {
   map.addSource('campus', { type: 'geojson', data: blocks() });
   map.addLayer({ id: 'campus-shadow', type: 'fill', source: 'campus', paint: { 'fill-color': '#000', 'fill-opacity': LOOKS[look].shade, 'fill-translate': [14, 11], 'fill-translate-anchor': 'map' } });
   map.addLayer({ id: 'campus-walls', type: 'fill-extrusion', source: 'campus', paint: { 'fill-extrusion-pattern': brick(map, look), 'fill-extrusion-height': ['get', 'height'], 'fill-extrusion-vertical-gradient': true } });
+  map.addSource('campus-floors', { type: 'geojson', data: floorLines() });
+  map.addLayer({ id: 'campus-floor-lines', type: 'fill-extrusion', source: 'campus-floors', paint: { 'fill-extrusion-color': night ? '#8a7560' : '#fff6e4', 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-height': ['get', 'height'], 'fill-extrusion-opacity': 0.9 } });
+  map.addSource('floor-glow', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+  map.addLayer({ id: 'floor-glow', type: 'fill-extrusion', source: 'floor-glow', paint: { 'fill-extrusion-color': '#ffe27a', 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-height': ['get', 'height'], 'fill-extrusion-opacity': 0.8 } });
   map.addLayer({ id: 'campus-roof', type: 'fill-extrusion', source: 'campus', paint: { 'fill-extrusion-color': night ? '#3b3f4a' : '#b9b2a6', 'fill-extrusion-base': ['get', 'height'], 'fill-extrusion-height': ['+', ['get', 'height'], 0.7] } });
 
   for (const [id, data] of [['campus-rooftops', rooftops()], ['campus-trees', trees()]] as const) {
@@ -144,6 +148,11 @@ const features = (built: Built[]): GeoJSON.FeatureCollection => ({
     geometry: { type: 'Polygon', coordinates: [[...b.ring, b.ring[0]]] },
   })),
 });
+
+/** Lights the floor you are on, or nothing when you are outside. */
+export function setFloorGlow(map: maplibregl.Map, at: { index: number; floor: number } | null) {
+  (map.getSource('floor-glow') as maplibregl.GeoJSONSource | undefined)?.setData(at ? floorGlow(at.index, at.floor) : { type: 'FeatureCollection', features: [] });
+}
 
 export function setBuilt(map: maplibregl.Map, built: Built[]) {
   (map.getSource('built') as maplibregl.GeoJSONSource | undefined)?.setData(features(built));

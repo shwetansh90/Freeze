@@ -25,10 +25,10 @@ export const REPLACED = [
   '07811c71-2289-4c70-a966-38e68b478a49',
 ];
 
-const BLOCKS: { name?: string; floors: number; ring: XY[]; solar?: boolean }[] = [
-  { name: 'Academic Block A', floors: 7, ring: [[-43.2, -137.7], [-53.7, -137.7], [-54.2, -94.9], [-67.8, -95.4], [-67.8, -86.6], [-39.6, -86], [-39.6, -101.7], [-43.2, -101.7]] },
-  { name: 'Academic Block B', floors: 6, ring: [[-21.3, -133.6], [-21.3, -122.6], [16.3, -122.6], [16.8, -142.4], [1.7, -143], [1.7, -136.2], [-9.3, -136.2], [-9.3, -141.9], [-16.1, -141.9], [-16.1, -133.6]] },
-  { name: 'Academic Block C', floors: 5, ring: [[17.4, -106.4], [-10.9, -106.4], [-11.4, -78.7], [16.8, -78.2]] },
+const BLOCKS: { name?: string; floors: number; ring: XY[]; solar?: boolean; academic?: boolean }[] = [
+  { name: 'Academic Block A', academic: true, floors: 6, ring: [[-43.2, -137.7], [-53.7, -137.7], [-54.2, -94.9], [-67.8, -95.4], [-67.8, -86.6], [-39.6, -86], [-39.6, -101.7], [-43.2, -101.7]] },
+  { name: 'Academic Block B', academic: true, floors: 6, ring: [[-21.3, -133.6], [-21.3, -122.6], [16.3, -122.6], [16.8, -142.4], [1.7, -143], [1.7, -136.2], [-9.3, -136.2], [-9.3, -141.9], [-16.1, -141.9], [-16.1, -133.6]] },
+  { name: 'Academic Block C', academic: true, floors: 5, ring: [[17.4, -106.4], [-10.9, -106.4], [-11.4, -78.7], [16.8, -78.2]] },
   { name: 'Hostel Block 1', floors: 7, ring: [[-60, 104.6], [-59.4, 132.8], [-47.4, 132.3], [-47.9, 104.1]] },
   { name: 'Hostel Block 2', floors: 7, ring: box(-67, 28, -45, 96) },
   { name: 'Hostel Block 3', floors: 7, ring: box(-65, -63, -40, 19) },
@@ -75,14 +75,54 @@ const polygon = (ring: XY[], properties: GeoJSON.GeoJsonProperties = {}): GeoJSO
 });
 const collection = (features: GeoJSON.Feature[]): GeoJSON.FeatureCollection => ({ type: 'FeatureCollection', features });
 
-export const blocks = () => collection(BLOCKS.map((b) => polygon(b.ring, { height: b.floors * 3.3 })));
+export const STOREY = 3.3;
+
+/**
+ * The academic block standing at a point (metres from the game centre), if any. Only these have
+ * floors you can choose between; floors in other buildings will come once their data is known.
+ */
+export function floorsAt(center: { lat: number; lng: number }, p: { x: number; y: number }): { index: number; floors: number } | null {
+  const e = (center.lng - ORIGIN.lng) * M_PER_LNG + p.x;
+  const n = (center.lat - ORIGIN.lat) * M_PER_LAT + p.y;
+  const index = BLOCKS.findIndex((b) => b.academic && inside([e, n], b.ring));
+  return index < 0 ? null : { index, floors: BLOCKS[index].floors };
+}
+
+/** A ledge at every floor, so each block reads as stacked storeys. */
+export function floorLines() {
+  const features: GeoJSON.Feature[] = [];
+  for (const b of BLOCKS) {
+    const [ce, cn] = centre(b.ring);
+    const grow = (r: XY[], by: number): XY[] =>
+      r.map(([e, n]) => {
+        const d = Math.hypot(e - ce, n - cn) || 1;
+        return [e + ((e - ce) / d) * by, n + ((n - cn) / d) * by];
+      });
+    const ring = grow(b.ring, 0.45);
+    for (let f = 1; f <= b.floors; f++) features.push(polygon(ring, { base: f * STOREY - 0.3, height: f * STOREY - 0.05 }));
+  }
+  return collection(features);
+}
+
+/** A glowing band around the floor a player is standing on. */
+export function floorGlow(index: number, floor: number) {
+  const b = BLOCKS[index];
+  const [ce, cn] = centre(b.ring);
+  const ring = b.ring.map(([e, n]): XY => {
+    const d = Math.hypot(e - ce, n - cn) || 1;
+    return [e + ((e - ce) / d) * 0.9, n + ((n - cn) / d) * 0.9];
+  });
+  return collection([polygon(ring, { base: floor * STOREY, height: (floor + 1) * STOREY - 0.3 })]);
+}
+
+export const blocks = () => collection(BLOCKS.map((b) => polygon(b.ring, { height: b.floors * STOREY })));
 
 /** Stair towers and solar panels sitting on the roofs. */
 export const rooftops = () =>
   collection(
     BLOCKS.map((b) => {
       const [e, n] = centre(b.ring);
-      const top = b.floors * 3.3 + 0.7;
+      const top = b.floors * STOREY + 0.7;
       return b.solar
         ? polygon(box(e - 15, n - 11, e + 15, n + 11), { base: top, height: top + 0.5, color: '#2b3f63' })
         : polygon(box(e - 4, n - 4, e + 4, n + 4), { base: top, height: top + 3, color: '#a94d33' });

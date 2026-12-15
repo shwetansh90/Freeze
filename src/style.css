@@ -221,3 +221,10 @@ i.red { background: var(--hunter); box-shadow: 0 0 8px #ff3d6888; }
 .chosen li b { color: var(--hunter); font-size: 12px; text-transform: uppercase; letter-spacing: .1em; }
 .game[data-look='day'] .reveal { background: radial-gradient(90% 50% at 50% 30%, #ff7a2f33, transparent 70%), #fbf3eaf5; color: #0b101c; }
 .game[data-look='day'] .reel li, .game[data-look='day'] .chosen li { background: #ffffff; }
+
+/* Floors inside a building. */
+.floors { position: absolute; z-index: 7; right: 14px; bottom: calc(max(10px, env(safe-area-inset-bottom)) + 160px); display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 6px; border-radius: 22px; }
+.floors button { width: 44px; height: 40px; border-radius: 14px; font-size: 16px; color: var(--text); background: var(--raised); }
+.floors button:disabled { opacity: .3; }
+.floors b { font-size: 26px; line-height: 1.1; color: var(--ember); }
+.floors small { color: var(--muted); font-size: 11px; margin-bottom: 4px; }
