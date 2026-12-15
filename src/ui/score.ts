@@ -11,11 +11,14 @@ export type Scene = {
   near: number | null; // metres to the closest hunter
   catching: number; // 0 to 1
   blink: boolean;
+  /** Outside the closing zone and losing health. */
+  burning?: boolean;
 };
 
 /** What the music should do for what is happening. A pure function, so it can be tested. */
 export function moodFor(s: Scene): Mood {
   if (s.role === 'out') return { bpm: 0, open: 0.05, bells: false, heart: 0 };
+  if (s.burning) return { bpm: 156, open: 1, bells: false, heart: 0 };
   const close = s.near !== null && s.near < 12;
   const tense = s.near !== null && s.near < 25;
   if (s.moving) {

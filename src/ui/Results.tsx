@@ -70,7 +70,7 @@ export function Results({ session, solo, onDone }: { session: Session; solo: boo
           </button>
         </h2>
         <Replay session={session} run={run} />
-        <p className="muted">Blue rings show where someone froze.</p>
+        <p className="muted">Rings show where someone froze.</p>
       </section>
 
       <div className="dock">

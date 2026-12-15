@@ -114,7 +114,7 @@ i.red { background: var(--hunter); box-shadow: 0 0 8px #ff3d6888; }
 
 .game { position: fixed; inset: 0; --tone: var(--ember); overflow: hidden; }
 .game.hidden { --tone: var(--cream); }
-.game.hunter, .game.out { --tone: var(--hunter); }
+.game.hunter, .game.out, .game.burning { --tone: var(--hunter); }
 .field, .field .map, .field canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .field > canvas { z-index: 2; pointer-events: none; }
 .editor { position: fixed; z-index: 20; inset: 0; background: var(--bg); }
@@ -193,3 +193,7 @@ i.red { background: var(--hunter); box-shadow: 0 0 8px #ff3d6888; }
 .preview-steps { display: flex; gap: 8px; list-style: none; padding: 0; margin: 0; }
 .preview-steps li { flex: 1; text-align: center; padding: 7px 0; border-radius: 999px; font-size: 13px; font-weight: 700; color: var(--muted); border: 1px solid var(--line); transition: all .3s; }
 .preview-steps li.on { color: var(--ink, #fff); border-color: var(--cream); background: #ff7a2f22; }
+
+/* Outside the closing zone: the screen edge pulses red. */
+.game.burning .vignette { animation: burn .9s ease-in-out infinite; box-shadow: inset 0 0 130px #ff3d68cc; }
+@keyframes burn { 50% { box-shadow: inset 0 0 70px #ff3d68aa; } }

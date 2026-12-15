@@ -21,14 +21,16 @@ export function unlockSound() {
 
 const TUNES: Record<GameEvent, number[]> = {
   coin: [880, 1320],
+  mega: [660, 990, 1320, 1760],
   hidden: [520, 390],
   seen: [300],
   caught: [330, 220, 150],
   blink: [180, 180, 720],
   near: [240, 240],
   over: [440, 550, 660, 880],
+  zone: [260, 190],
 };
-const BUZZ: Partial<Record<GameEvent, number | number[]>> = { caught: [200, 80, 200], near: [60, 60, 60], blink: 150, hidden: 30 };
+const BUZZ: Partial<Record<GameEvent, number | number[]>> = { caught: [200, 80, 200], near: [60, 60, 60], blink: 150, hidden: 30, mega: [30, 40, 30], zone: [90, 50, 90] };
 
 export function play(event: GameEvent) {
   const buzz = BUZZ[event];

@@ -92,6 +92,7 @@ export function App() {
         hunters: ['bot'],
         players: [{ id: 'you', name: 'You' }, { id: 'bot', name: 'The Hunter' }],
         center: phone?.here ?? undefined,
+        zone: true,
       };
       session.begin(game);
       botSession.begin(game);

@@ -26,6 +26,24 @@ export const RESPAWN_SECONDS = 60;
 export const MAX_ACCURACY = 20;
 export const STALE_HUNTER = 6;
 export const VISIBLE_FOR = 4;
+/** Outside the closing zone you lose health and die after this many seconds. */
+export const ZONE_SECONDS = 15;
+/** Health gained per second once you are back inside. */
+export const ZONE_REGEN = 10;
+
+/**
+ * The closing zone. It holds its full size for the first 30% of the game, then shrinks evenly
+ * until 85%, and stays at its smallest size to the end. It never drops below 20 m.
+ */
+export function zoneAt(elapsed: number, headStart: number, minutes: number, radius: number) {
+  const play = minutes * 60;
+  const t = elapsed - headStart;
+  const from = play * 0.3;
+  const to = play * 0.85;
+  const smallest = Math.min(radius, Math.max(20, radius * 0.3));
+  const f = Math.min(1, Math.max(0, (t - from) / (to - from)));
+  return { radius: radius + (smallest - radius) * f, startsIn: Math.max(0, from - t), closing: t >= from && f < 1, shut: f >= 1 };
+}
 
 export function setupFor(players: number) {
   if (players <= 6) return { hunters: 1, radius: 60, headStart: 30 };
@@ -34,6 +52,19 @@ export function setupFor(players: number) {
 }
 
 export const coinTarget = (players: number) => Math.max(6, players + 3);
+
+/** A mega coin is worth this many coins. */
+export const MEGA_VALUE = 3;
+export const MEGA_RADIUS = 8;
+/** Every sixth coin number is a mega coin. The same on every phone. */
+export const isMega = (n: number) => n % 6 === 5;
+
+/**
+ * Classic keeps the closing zone busy: half as many coins again at the start, and one more
+ * on the map every 30 seconds of play, up to 12 extra.
+ */
+export const classicCoins = (players: number, playSeconds: number) =>
+  Math.ceil(coinTarget(players) * 1.5) + Math.min(12, Math.floor(Math.max(0, playSeconds) / 30));
 
 export const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 

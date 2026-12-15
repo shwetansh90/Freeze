@@ -11,7 +11,7 @@ const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60))
 
 function status(session: Session) {
   const role = session.self.role;
-  if (role === 'out') return { tone: 'out', title: 'CAUGHT', hint: `Back in the game in ${Math.ceil(session.respawnAt - session.elapsed)} s` };
+  if (role === 'out') return { tone: 'out', title: session.lastOut === 'zone' ? 'ZONED OUT' : 'CAUGHT', hint: `Back in the game in ${Math.ceil(session.respawnAt - session.elapsed)} s` };
   if (role === 'hunter') return { tone: 'hunter', title: 'HUNT', hint: 'Stay within 10 m of a runner to catch them' };
   if (session.hidden) return { tone: 'hidden', title: 'HIDDEN', hint: 'Stay still. They can’t see you.' };
   const left = session.hideIn;
@@ -30,13 +30,16 @@ export function Game({ session, sensors, onQuit }: { session: Session; sensors: 
   const near = session.nearestHunter;
   const starting = session.headStartLeft > 0;
   const blind = hunter && (starting || blink.on);
-  const outside = Math.hypot(session.me.position.x, session.me.position.y) > (session.game?.radius ?? Infinity);
+  const zone = session.zone;
+  const burning = session.zoneLeft !== null;
+  const outside = !zone.on && Math.hypot(session.me.position.x, session.me.position.y) > (session.game?.radius ?? Infinity);
+  const edge = zone.radius - Math.hypot(session.me.position.x, session.me.position.y);
   const catching = session.catchProgress;
   const left = session.hideIn;
 
   // The soundtrack follows what is happening. It starts with the game and stops when you leave.
   const scene = useRef<Scene | undefined>(undefined);
-  scene.current = { moving: session.me.walking, hidden: session.hidden, role, near, catching, blink: blink.on };
+  scene.current = { moving: session.me.walking, hidden: session.hidden, role, near, catching, blink: blink.on, burning };
   useEffect(() => {
     const audio = context();
     if (!audio) return;
@@ -56,7 +59,8 @@ export function Game({ session, sensors, onQuit }: { session: Session; sensors: 
   const [flash, setFlash] = useState(false);
   const before = useRef(role);
   useEffect(() => {
-    if (before.current === 'runner' && role !== 'runner') {
+    if (role === 'out' || (before.current === 'runner' && role !== 'runner')) {
+      if (before.current === role) return;
       setFlash(true);
       window.setTimeout(() => setFlash(false), 2600);
     }
@@ -64,7 +68,7 @@ export function Game({ session, sensors, onQuit }: { session: Session; sensors: 
   }, [role]);
 
   return (
-    <main className={`game ${state.tone}`} data-look={theme()}>
+    <main className={`game ${state.tone}${burning ? ' burning' : ''}`} data-look={theme()}>
       <Field session={session} />
       <div className="vignette" />
 
@@ -103,13 +107,18 @@ export function Game({ session, sensors, onQuit }: { session: Session; sensors: 
         {!starting && !blink.on && blink.startsIn < 10 && <p className="banner cream">The Blink in {Math.ceil(blink.startsIn)}</p>}
         {!hunter && near !== null && near < 25 && !starting && <p className="banner danger">Hunter {Math.round(near)} m away</p>}
         {outside && <p className="banner danger">Outside the area: you stay visible</p>}
+        {burning && <p className="banner danger">Outside the zone! {Math.ceil(session.zoneLeft!)} s to live</p>}
+        {!burning && !starting && zone.on && zone.startsIn > 0 && zone.startsIn <= 30 && (
+          <p className="banner cream">The zone starts closing in {Math.ceil(zone.startsIn)} s</p>
+        )}
+        {!burning && zone.on && zone.closing && edge < 20 && role !== 'out' && <p className="banner danger">Zone edge {Math.max(0, Math.round(edge))} m away, move in</p>}
         {session.me.accuracy > 20 && <p className="banner">Weak GPS: catching is paused</p>}
       </div>
 
       {flash && (
         <div className="flash" role="alert">
-          <strong>CAUGHT</strong>
-          <span>{role === 'hunter' ? 'You’re a hunter now' : 'Back in 60 seconds'}</span>
+          <strong>{session.lastOut === 'zone' ? 'ZONED OUT' : 'CAUGHT'}</strong>
+          <span>{role === 'hunter' ? 'You’re a hunter now' : session.lastOut === 'zone' ? 'The zone got you. Back in 60 seconds' : 'Back in 60 seconds'}</span>
         </div>
       )}
 
@@ -117,7 +126,12 @@ export function Game({ session, sensors, onQuit }: { session: Session; sensors: 
         <div className="status">
           <h2>{state.title}</h2>
           <p>{state.hint}</p>
-          {catching > 0 ? (
+          {burning ? (
+            <div className="meter danger">
+              <i style={{ width: `${session.health}%` }} />
+              <span>Zone damage: {Math.ceil(session.zoneLeft!)} s left</span>
+            </div>
+          ) : catching > 0 ? (
             <div className="meter danger">
               <i style={{ width: `${catching * 100}%` }} />
               <span>Being caught, move!</span>

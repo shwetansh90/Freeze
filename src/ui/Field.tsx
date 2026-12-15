@@ -127,8 +127,8 @@ export function Field({ session, compact = false }: { session: Session; compact?
       const size = gm ? (chasing.current ? 1.35 : 0.85) : 1;
 
       /** A circle of `metres` lying on the ground. */
-      const ground = (p: Point, metres: number) => {
-        g.beginPath();
+      const ground = (p: Point, metres: number, add = false) => {
+        if (!add) g.beginPath();
         for (let i = 0; i <= 56; i++) {
           const a = (i / 56) * Math.PI * 2;
           const s = project({ x: p.x + Math.cos(a) * metres, y: p.y + Math.sin(a) * metres });
@@ -212,11 +212,22 @@ export function Field({ session, compact = false }: { session: Session; compact?
         g.restore();
       };
 
-      // Play area: faint fill and a slowly turning dashed edge.
+      // Play area: faint fill and a slowly turning dashed edge. In Classic it closes in.
+      const zr = session.zoneRadius;
+      if (session.zone.on && zr < radius - 0.5) {
+        // Everything outside the zone is tinted as dangerous.
+        g.save();
+        g.fillStyle = `${COLORS.hunter}2b`;
+        ground({ x: 0, y: 0 }, radius * 1.25);
+        ground({ x: 0, y: 0 }, zr, true);
+        g.fill('evenodd');
+        g.restore();
+        area({ x: 0, y: 0 }, radius, `rgba(${COLORS.area},.25)`, [3, 9], 1.5);
+      }
       g.fillStyle = `rgba(${COLORS.area},.05)`;
-      ground({ x: 0, y: 0 }, radius);
+      ground({ x: 0, y: 0 }, zr);
       g.fill();
-      for (const share of [0.33, 0.66]) area({ x: 0, y: 0 }, radius * share, `rgba(${COLORS.area},.35)`, [], 1);
+      for (const share of [0.33, 0.66]) area({ x: 0, y: 0 }, zr * share, `rgba(${COLORS.area},.35)`, [], 1);
       // The radar sweep.
       if (g.createConicGradient) {
         const c = project({ x: 0, y: 0 });
@@ -225,32 +236,52 @@ export function Field({ session, compact = false }: { session: Session; compact?
         sweep.addColorStop(0.82, `rgba(${COLORS.area},0)`);
         sweep.addColorStop(1, `rgba(${COLORS.area},.22)`);
         g.fillStyle = sweep;
-        ground({ x: 0, y: 0 }, radius);
+        ground({ x: 0, y: 0 }, zr);
         g.fill();
       }
-      area({ x: 0, y: 0 }, radius, `rgba(${COLORS.area},.95)`, [9, 8], 3);
+      area({ x: 0, y: 0 }, zr, session.zone.closing ? COLORS.hunter : `rgba(${COLORS.area},.95)`, [9, 8], 3);
 
       // Coins are small diamonds, so they are never mistaken for players.
       for (const coin of session.coins) {
         const s = project(coin.at);
         // Coins hover and spin.
         const y = s.y - (gm ? 11 + Math.sin(time / 380 + coin.n) * 3 : 0);
-        const wide = 2 + Math.abs(Math.cos(time / 420 + coin.n)) * 5;
+        const big = coin.mega ? 1.9 : 1;
+        const wide = (2 + Math.abs(Math.cos(time / 420 + coin.n)) * 5) * big;
         g.fillStyle = 'rgba(0,0,0,.35)';
         g.beginPath();
-        g.ellipse(s.x, s.y, 4.5, 2, 0, 0, Math.PI * 2);
+        g.ellipse(s.x, s.y, 4.5 * big, 2 * big, 0, 0, Math.PI * 2);
         g.fill();
-        g.fillStyle = COLORS.coin;
+        if (coin.mega) {
+          // A mega coin pulses a halo, so it can be spotted from far away.
+          const pulse = (time / 900 + coin.n) % 1;
+          g.strokeStyle = `${COLORS.coin}${Math.round((1 - pulse) * 200).toString(16).padStart(2, '0')}`;
+          g.lineWidth = 2.5;
+          g.beginPath();
+          g.arc(s.x, y, 12 + pulse * 20, 0, Math.PI * 2);
+          g.stroke();
+        }
+        g.fillStyle = coin.mega ? '#ffb020' : COLORS.coin;
         g.strokeStyle = '#ffffffcc';
-        g.lineWidth = 1;
+        g.lineWidth = coin.mega ? 1.8 : 1;
         g.beginPath();
-        g.moveTo(s.x, y - 8);
+        g.moveTo(s.x, y - 8 * big);
         g.lineTo(s.x + wide, y);
-        g.lineTo(s.x, y + 8);
+        g.lineTo(s.x, y + 8 * big);
         g.lineTo(s.x - wide, y);
         g.closePath();
         g.fill();
         g.stroke();
+        if (coin.mega) {
+          g.font = '700 12px "Space Grotesk", sans-serif';
+          g.textAlign = 'center';
+          g.fillStyle = COLORS.ink;
+          g.strokeStyle = COLORS.edge;
+          g.lineWidth = 3;
+          g.strokeText('×3', s.x, y - 18);
+          g.fillText('×3', s.x, y - 18);
+          g.textAlign = 'start';
+        }
       }
 
       const visible = session.visible;

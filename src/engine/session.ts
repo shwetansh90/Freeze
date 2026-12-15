@@ -1,8 +1,8 @@
 // One device's view of a game. Each phone owns its own player: it decides when it is
 // hidden, what it collected and whether it was caught. A hidden player sends nothing.
 import {
-  CATCH_RADIUS, COIN_RADIUS, HIDE_AFTER, MAX_ACCURACY, MAX_HUNTERS, RESPAWN_SECONDS, STALE_HUNTER, VISIBLE_FOR,
-  activeCoins, blinkAt, codename, coinAt, coinTarget, distance, modeById, setupFor, type ModeId, type Point,
+  CATCH_RADIUS, COIN_RADIUS, HIDE_AFTER, MAX_ACCURACY, MAX_HUNTERS, RESPAWN_SECONDS, STALE_HUNTER, VISIBLE_FOR, ZONE_REGEN, ZONE_SECONDS,
+  MEGA_RADIUS, MEGA_VALUE, activeCoins, blinkAt, classicCoins, codename, coinAt, coinTarget, distance, isMega, modeById, setupFor, zoneAt, type ModeId, type Point,
 } from './rules';
 import type { Message, Transport } from '../net/transport';
 
@@ -38,11 +38,13 @@ export type Start = {
   players: { id: string; name: string }[];
   center?: { lat: number; lng: number };
   built?: Built[];
+  /** Classic: the area closes in and the outside hurts. */
+  zone?: boolean;
 };
 
 export type Input = { position: Point; accuracy: number; walking: boolean };
 
-export type GameEvent = 'coin' | 'hidden' | 'seen' | 'caught' | 'blink' | 'near' | 'over';
+export type GameEvent = 'coin' | 'mega' | 'hidden' | 'seen' | 'caught' | 'blink' | 'near' | 'over' | 'zone';
 
 export type SessionOptions = {
   id: string;
@@ -65,6 +67,8 @@ export class Session {
   over = false;
   winner: 'hunters' | 'coins' | null = null;
   respawnAt = 0;
+  health = 100;
+  lastOut: 'catch' | 'zone' = 'catch';
   trail: { p: Point; hidden: boolean; role: Role }[] = [];
   events: GameEvent[] = [];
   trails = new Map<string, TrailPoint[]>();
@@ -77,6 +81,9 @@ export class Session {
   private lastTrail = -Infinity;
   private wasBlink = false;
   private wasNear = false;
+  private wasOutside = false;
+  private lastElapsed = 0;
+  private respawnRole: Role = 'runner';
   private opts: SessionOptions;
 
   constructor(opts: SessionOptions) {
@@ -111,7 +118,7 @@ export class Session {
     const order = [...players].sort((a, b) => hash(a.id + seed) - hash(b.id + seed));
     const hunters = order.slice(0, Math.min(setup.hunters, players.length - 1)).map((p) => p.id);
     const area = radius ?? setup.radius;
-    const game: Start = { seed, mode, radius: area, headStart: area > 60 ? 60 : 30, hunters, players, center, built };
+    const game: Start = { seed, mode, radius: area, headStart: area > 60 ? 60 : 30, hunters, players, center, built, zone: true };
     this.opts.transport.send({ type: 'start', game });
     this.begin(game);
   }
@@ -126,6 +133,9 @@ export class Session {
     this.over = false;
     this.winner = null;
     this.hidden = false;
+    this.health = 100;
+    this.lastElapsed = 0;
+    this.wasOutside = false;
     for (const { id, name } of game.players) {
       this.players.set(id, { ...this.blank(id, name), role: game.hunters.includes(id) ? 'hunter' : 'runner' });
     }
@@ -147,10 +157,41 @@ export class Session {
   get hunterCount() {
     return [...this.players.values()].filter((p) => p.role === 'hunter').length;
   }
-  get coins(): { n: number; at: Point }[] {
+  /** The closing zone right now: its radius and where it is in its schedule. */
+  get zone() {
+    const g = this.game;
+    if (!g) return { radius: 60, startsIn: Infinity, closing: false, shut: false, on: false };
+    if (!g.zone) return { radius: g.radius, startsIn: Infinity, closing: false, shut: false, on: false };
+    return { ...zoneAt(this.elapsed, g.headStart, this.mode.minutes, g.radius), on: true };
+  }
+  get zoneRadius() {
+    return this.zone.radius;
+  }
+  /** Is this phone outside the zone? A little slack for GPS drift. */
+  get outsideZone(): boolean {
+    const slack = Math.min(this.me.accuracy, 15);
+    return Math.hypot(this.me.position.x, this.me.position.y) > this.zoneRadius + slack;
+  }
+  /** Seconds left to live while outside the zone, or null. */
+  get zoneLeft(): number | null {
+    if (!this.zone.on || this.self.role === 'out' || this.headStartLeft > 0 || !this.outsideZone) return null;
+    return (this.health / 100) * ZONE_SECONDS;
+  }
+
+  get coins(): { n: number; at: Point; mega: boolean }[] {
     if (!this.game) return [];
     const { seed, radius, players } = this.game;
-    return activeCoins(this.taken, coinTarget(players.length)).map((n) => ({ n, at: coinAt(seed, n, radius) }));
+    if (!this.zone.on) return activeCoins(this.taken, coinTarget(players.length)).map((n) => ({ n, at: coinAt(seed, n, radius), mega: false }));
+    // Classic: more coins as the game goes on, some of them mega, all inside the closing zone.
+    const want = classicCoins(players.length, this.elapsed - this.game.headStart);
+    const zr = this.zoneRadius;
+    const found: { n: number; at: Point; mega: boolean }[] = [];
+    for (let n = 0; found.length < want && n < 4000; n++) {
+      if (this.taken.has(n)) continue;
+      const at = coinAt(seed, n, radius);
+      if (Math.hypot(at.x, at.y) <= zr) found.push({ n, at, mega: isMega(n) });
+    }
+    return found;
   }
 
   /** Other players this device is allowed to draw right now. */
@@ -188,14 +229,22 @@ export class Session {
   tick(input: Input, now = Date.now() / 1000) {
     this.me = input;
     if (!this.game || this.over) return;
+    const before = this.elapsed;
     this.elapsed = now - this.startedAt;
+    const dt = Math.min(1, Math.max(0, this.elapsed - before));
     const self = this.self;
 
     if (this.blink.on && !this.wasBlink) this.events.push('blink');
     this.wasBlink = this.blink.on;
 
-    if (self.role === 'out' && this.elapsed >= this.respawnAt) self.role = 'runner';
+    if (self.role === 'out' && this.elapsed >= this.respawnAt) {
+      self.role = this.respawnRole;
+      this.respawnRole = 'runner';
+      this.health = 100;
+    }
 
+
+    this.updateZone(dt);
     this.updateHiding(input);
     if (self.role === 'runner') {
       this.collect(input.position);
@@ -211,7 +260,7 @@ export class Session {
   }
 
   private updateHiding(input: Input) {
-    const outside = Math.hypot(input.position.x, input.position.y) > this.game!.radius;
+    const outside = Math.hypot(input.position.x, input.position.y) > this.zoneRadius;
     if (input.walking || outside || this.self.role !== 'runner') {
       this.stillSince = null;
       if (this.hidden) this.events.push('seen');
@@ -226,12 +275,43 @@ export class Session {
     }
   }
 
+  /** Outside the closing zone your health drains; run out and you are out for a while. */
+  private updateZone(dt: number) {
+    const self = this.self;
+    if (!this.zone.on || self.role === 'out' || this.headStartLeft > 0) {
+      this.wasOutside = false;
+      return;
+    }
+    if (!this.outsideZone) {
+      this.wasOutside = false;
+      this.health = Math.min(100, this.health + ZONE_REGEN * dt);
+      return;
+    }
+    if (!this.wasOutside) this.events.push('zone');
+    this.wasOutside = true;
+    this.health -= (100 / ZONE_SECONDS) * dt;
+    if (this.health > 0) return;
+
+    this.health = 100;
+    this.wasOutside = false;
+    this.respawnRole = self.role === 'hunter' ? 'hunter' : 'runner';
+    self.coins = Math.floor(self.coins / 2);
+    self.role = 'out';
+    this.lastOut = 'zone';
+    this.respawnAt = this.elapsed + RESPAWN_SECONDS;
+    this.hidden = false;
+    this.stillSince = null;
+    this.closeSince = null;
+    this.events.push('caught');
+    this.opts.transport.send({ type: 'caught', id: this.id, coins: self.coins, role: 'out' });
+  }
+
   private collect(position: Point) {
     for (const coin of this.coins) {
-      if (distance(coin.at, position) > COIN_RADIUS) continue;
+      if (distance(coin.at, position) > (coin.mega ? MEGA_RADIUS : COIN_RADIUS)) continue;
       this.taken.add(coin.n);
-      this.self.coins += 1;
-      this.events.push('coin');
+      this.self.coins += coin.mega ? MEGA_VALUE : 1;
+      this.events.push(coin.mega ? 'mega' : 'coin');
       this.opts.transport.send({ type: 'coin', n: coin.n, by: this.id, coins: this.self.coins });
     }
   }
@@ -254,6 +334,8 @@ export class Session {
     const self = this.self;
     self.coins = joins ? Math.floor(self.coins / 2) : 0;
     self.role = joins ? 'hunter' : 'out';
+    this.lastOut = 'catch';
+    this.respawnRole = 'runner';
     this.respawnAt = this.elapsed + RESPAWN_SECONDS;
     this.hidden = false;
     this.events.push('caught');

@@ -34,7 +34,7 @@ export class HunterBot {
 
   step(dt: number, now?: number) {
     const s = this.session;
-    const radius = s.game?.radius ?? 60;
+    const radius = s.zoneRadius;
     const prey = s.visible
       .filter((p) => p.role === 'runner')
       .sort((a, b) => distance(a.seen!, this.position) - distance(b.seen!, this.position))[0];
@@ -50,6 +50,11 @@ export class HunterBot {
         this.searching -= 1;
         this.target = this.near(this.target);
       } else this.target = this.wander(radius);
+    }
+    // Stay inside the closing zone, like a sensible player.
+    const edge = Math.hypot(this.target.x, this.target.y);
+    if (edge > radius * 0.85) {
+      this.target = { x: (this.target.x / edge) * radius * 0.85, y: (this.target.y / edge) * radius * 0.85 };
     }
     let walking = false;
     if (s.game && s.headStartLeft <= 0) {
