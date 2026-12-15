@@ -74,12 +74,13 @@ function addCampus(map: maplibregl.Map, look: Theme) {
   if (map.getSource('campus')) return;
   const night = look === 'night';
   map.addSource('campus-pitch', { type: 'geojson', data: pitch() });
-  map.addLayer({ id: 'pitch', type: 'fill', source: 'campus-pitch', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': night ? '#143d24' : '#4f9a4a', 'fill-opacity': 0.9 } });
+  map.addLayer({ id: 'pitch', type: 'fill', source: 'campus-pitch', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': ['coalesce', ['get', 'color'], night ? '#143d24' : '#4f9a4a'], 'fill-opacity': night ? 0.75 : 0.95 } });
   map.addLayer({ id: 'pitch-lines', type: 'line', source: 'campus-pitch', filter: ['==', ['geometry-type'], 'LineString'], paint: { 'line-color': '#fff', 'line-opacity': night ? 0.45 : 0.9, 'line-width': 1.6 } });
 
   map.addSource('campus-courts', { type: 'geojson', data: courts() });
   map.addLayer({ id: 'courts', type: 'fill', source: 'campus-courts', filter: ['==', ['get', 'kind'], 'area'], paint: { 'fill-color': ['get', 'color'], 'fill-opacity': night ? 0.75 : 0.95 } });
   map.addLayer({ id: 'court-lines', type: 'line', source: 'campus-courts', filter: ['==', ['get', 'kind'], 'line'], paint: { 'line-color': '#fff', 'line-width': 1.4, 'line-opacity': night ? 0.6 : 1 } });
+  map.addLayer({ id: 'court-fence', type: 'fill-extrusion', source: 'campus-courts', filter: ['==', ['get', 'kind'], 'fence'], paint: { 'fill-extrusion-color': '#3a4d42', 'fill-extrusion-height': 3.6, 'fill-extrusion-opacity': 0.4 } });
   map.addLayer({ id: 'court-props', type: 'fill-extrusion', source: 'campus-courts', filter: ['==', ['get', 'kind'], 'prop'], paint: { 'fill-extrusion-color': ['get', 'color'], 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-height': ['get', 'height'] } });
 
   map.addSource('campus', { type: 'geojson', data: blocks() });

@@ -44,6 +44,8 @@ const AVENUES: [XY, XY][] = [
   [[49, -150], [49, 98]],
   [[57, -62], [57, 168]],
   [[121, -154], [121, 168]],
+  [[50, -58], [50, 22]],
+  [[102, -58], [102, 22]],
   [[-64, -153], [116, -153]],
   [[-36, -70], [46, -70]],
   [[-36, 17], [46, 17]],
@@ -94,35 +96,75 @@ export const names = () =>
       properties: { name: b.name },
       geometry: { type: 'Point' as const, coordinates: lngLat(centre(b.ring)) },
     })),
-    ...([['Tennis courts', 66, -18], ['Basketball courts', 84, -18], ['Football ground', 89.5, 99]] as const).map(([name, e, n]) => ({
+    ...([['Tennis courts', 75, -35], ['Basketball courts', 75, -1], ['Football ground', 89.5, 99]] as const).map(([name, e, n]) => ({
       type: 'Feature' as const,
       properties: { name },
       geometry: { type: 'Point' as const, coordinates: lngLat([e, n]) },
     })),
   ]);
 
-/** Two tennis courts (west) and two basketball courts (east), each running north to south. */
+/** Two tennis courts, then two basketball courts, in a row from the south: fenced, floodlit, on lawn. */
 export function courts() {
   const features: GeoJSON.Feature[] = [];
   const line = (points: XY[]): GeoJSON.Feature => ({ type: 'Feature', properties: { kind: 'line' }, geometry: { type: 'LineString', coordinates: points.map(lngLat) } });
   const area = (ring: XY[], color: string): GeoJSON.Feature => polygon(ring, { kind: 'area', color });
+  const prop = (ring: XY[], base: number, height: number, color: string): GeoJSON.Feature => polygon(ring, { kind: 'prop', base, height, color });
+  const fence = (ring: XY[]): GeoJSON.Feature => polygon(ring, { kind: 'fence' });
   const rect = (e: number, n: number, w: number, l: number): XY[] => box(e - w / 2, n - l / 2, e + w / 2, n + l / 2);
   const outline = (ring: XY[]) => line([...ring, ring[0]]);
+  const ring = (e: number, n: number, r: number): XY[] => Array.from({ length: 21 }, (_, i): XY => [e + Math.cos((i / 20) * Math.PI * 2) * r, n + Math.sin((i / 20) * Math.PI * 2) * r]);
+  const E = 75; // the middle of the courts, east to west
+
+  features.push(area(box(47, -60, 103, 24), '#5aa650'));
   features.push(area(box(57, -52, 93, 16), '#6f7782'));
-  for (const n of [-35, -1]) {
-    // Tennis: 10.97 by 23.77 m, net across the middle, service boxes 6.4 m either side.
-    features.push(area(rect(66, n, 16, 30), '#4f8f62'), area(rect(66, n, 10.97, 23.77), '#3a74b8'), outline(rect(66, n, 10.97, 23.77)));
-    features.push(line([[60, n], [72, n]]), line([[60.5, n - 6.4], [71.5, n - 6.4]]), line([[60.5, n + 6.4], [71.5, n + 6.4]]), line([[66, n - 6.4], [66, n + 6.4]]));
-    // Basketball: 15 by 28 m, a key and a hoop at each end.
-    features.push(area(rect(84, n, 15, 28), '#c4553a'), outline(rect(84, n, 15, 28)), line([[76.5, n], [91.5, n]]));
-    features.push(line(Array.from({ length: 21 }, (_, i): XY => [84 + Math.cos((i / 20) * Math.PI * 2) * 1.8, n + Math.sin((i / 20) * Math.PI * 2) * 1.8])));
+
+  // Tennis, 23.77 by 10.97 m, lying east to west; net across the middle.
+  for (const n of [-43.5, -26.5]) {
+    features.push(area(rect(E, n, 32, 15), '#3f7f55'), area(rect(E, n, 23.77, 10.97), '#2f6aa8'), outline(rect(E, n, 23.77, 10.97)));
+    features.push(line([[E - 11.9, n - 4.1], [E + 11.9, n - 4.1]]), line([[E - 11.9, n + 4.1], [E + 11.9, n + 4.1]]));
+    features.push(line([[E - 6.4, n - 4.1], [E - 6.4, n + 4.1]]), line([[E + 6.4, n - 4.1], [E + 6.4, n + 4.1]]), line([[E - 6.4, n], [E + 6.4, n]]));
+    features.push(prop(box(E - 0.04, n - 5.5, E + 0.04, n + 5.5), 0.1, 1, '#f2f2f2'));
+    for (const side of [-1, 1]) features.push(prop(box(E - 0.12, n + side * 5.6 - 0.12, E + 0.12, n + side * 5.6 + 0.12), 0, 1.1, '#222'));
+    // Umpire's chair.
+    features.push(prop(box(E - 0.5, n + 6.4, E + 0.5, n + 7.2), 0, 2.4, '#d8d8d8'));
+  }
+
+  // Basketball, 28 by 15 m, lying east to west; a painted key and a hoop at each end.
+  for (const n of [-9.5, 7.5]) {
+    features.push(area(rect(E, n, 32, 16), '#9a4a37'), area(rect(E, n, 28, 15), '#bf5a3f'));
     for (const end of [-1, 1]) {
-      features.push(outline(rect(84, n + end * 11.05, 4.9, 5.8)));
-      features.push(polygon(box(83.1, n + end * 14.9, 84.9, n + end * 15.05), { kind: 'prop', base: 2.9, height: 3.9, color: '#e8eef5' }));
-      features.push(polygon(box(83.85, n + end * 15.2, 84.15, n + end * 15.5), { kind: 'prop', base: 0, height: 3, color: '#222a33' }));
+      features.push(area(rect(E + end * 11.1, n, 5.8, 4.9), '#8f3b2b'), outline(rect(E + end * 11.1, n, 5.8, 4.9)));
+      // Pole, backboard and rim.
+      features.push(prop(box(E + end * 15.3 - 0.15, n - 0.15, E + end * 15.3 + 0.15, n + 0.15), 0, 3.2, '#2a3139'));
+      features.push(prop(box(E + end * 14.55 - 0.05, n - 0.9, E + end * 14.55 + 0.05, n + 0.9), 2.9, 3.9, '#eef3f8'));
+      features.push(prop(box(E + end * 13.9 - 0.25, n - 0.25, E + end * 13.9 + 0.25, n + 0.25), 3.0, 3.1, '#e8601c'));
     }
-    // The net.
-    features.push(polygon(box(60.2, n - 0.05, 71.8, n + 0.05), { kind: 'prop', base: 0, height: 1, color: '#f4f4f4' }));
+    features.push(outline(rect(E, n, 28, 15)), line([[E, n - 7.5], [E, n + 7.5]]), line(ring(E, n, 1.8)));
+  }
+
+  // Chain-link fence round each pair, with posts every 3 m and a gap at each end of the row.
+  for (const [n1, n2] of [[-52, -18], [-18, 16]] as const) {
+    const t = 0.08;
+    features.push(fence(box(57, n1, 93, n1 + t)), fence(box(57, n2 - t, 93, n2)), fence(box(57, n1, 57 + t, n2)), fence(box(93 - t, n1, 93, n2)));
+    for (let e = 57; e <= 93; e += 3) for (const n of [n1, n2]) features.push(prop(box(e - 0.07, n - 0.07, e + 0.07, n + 0.07), 0, 3.7, '#2b3b33'));
+    for (let n = n1 + 3; n < n2; n += 3) for (const e of [57, 93]) features.push(prop(box(e - 0.07, n - 0.07, e + 0.07, n + 0.07), 0, 3.7, '#2b3b33'));
+  }
+
+  // Floodlights on tall poles.
+  for (const [e, n] of [[55, -54], [95, -54], [55, -18], [95, -18], [55, 18], [95, 18]] as XY[]) {
+    features.push(prop(box(e - 0.18, n - 0.18, e + 0.18, n + 0.18), 0, 11, '#444b54'));
+    features.push(prop(box(e - 0.9, n - 0.4, e + 0.9, n + 0.4), 11, 11.7, '#fff4b8'));
+  }
+
+  // A small bleacher along the east side, and benches at the south end.
+  for (let step = 0; step < 4; step++) features.push(prop(box(96 + step * 1.1, -20, 97.1 + step * 1.1, 6), 0, 0.5 + step * 0.45, step % 2 ? '#9aa3ad' : '#b8c0c8'));
+  for (const e of [62, 70, 80, 88]) features.push(prop(box(e - 1.2, -56.5, e + 1.2, -56), 0.45, 0.9, '#6b4a2f'), prop(box(e - 1.1, -56.4, e - 1.0, -56.1), 0, 0.45, '#333'), prop(box(e + 1.0, -56.4, e + 1.1, -56.1), 0, 0.45, '#333'));
+
+  // Football: goals at both ends.
+  const me = (PITCH.e1 + PITCH.e2) / 2;
+  for (const n of [PITCH.n1, PITCH.n2]) {
+    for (const side of [-1, 1]) features.push(prop(box(me + side * 3.66 - 0.06, n - 0.06, me + side * 3.66 + 0.06, n + 0.06), 0, 2.44, '#fff'));
+    features.push(prop(box(me - 3.72, n - 0.06, me + 3.72, n + 0.06), 2.38, 2.5, '#fff'));
   }
   return collection(features);
 }
@@ -134,7 +176,7 @@ export function pitch() {
   const line = (points: XY[]): GeoJSON.Feature => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: points.map(lngLat) } });
   const circle = Array.from({ length: 25 }, (_, i): XY => [me + Math.cos((i / 24) * Math.PI * 2) * 8, mn + Math.sin((i / 24) * Math.PI * 2) * 8]);
   return collection([
-    polygon(box(e1, n1, e2, n2)),
+    ...Array.from({ length: 10 }, (_, i) => polygon(box(e1, n1 + ((n2 - n1) * i) / 10, e2, n1 + ((n2 - n1) * (i + 1)) / 10), { color: i % 2 ? '#4a9d4c' : '#3d8c42' })),
     line([...box(e1 + 2, n1 + 2, e2 - 2, n2 - 2), [e1 + 2, n1 + 2]]),
     line([[e1 + 2, mn], [e2 - 2, mn]]),
     line(circle),
