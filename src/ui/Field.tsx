@@ -11,7 +11,8 @@ const PALETTE = {
   day: { ember: '#d9660f', ice: '#1579b5', hunter: '#d92d55', coin: '#d99500', edge: '#ffffff', area: '21,121,181', label: '#ffffffee', ink: '#0b2233' },
   night: { ember: '#ff7a2f', ice: '#7fd8ff', hunter: '#ff3d68', coin: '#ffd54a', edge: '#05080f', area: '127,216,255', label: '#080b14d1', ink: '#eef1f8' },
 };
-const INSETS: Insets = { top: 120, bottom: 220, left: 14, right: 14 };
+const FULL: Insets = { top: 120, bottom: 220, left: 14, right: 14 };
+const COMPACT: Insets = { top: 30, bottom: 70, left: 10, right: 10 };
 
 const glows = new Map<string, HTMLCanvasElement>();
 /** A soft halo drawn once per colour; blurring on every frame stutters on phones. */
@@ -31,12 +32,14 @@ function glow(color: string) {
   return image;
 }
 
-export function Field({ session }: { session: Session }) {
+/** `compact` is the small front-page preview: no buttons, and the whole area in view. */
+export function Field({ session, compact = false }: { session: Session; compact?: boolean }) {
+  const INSETS = compact ? COMPACT : FULL;
   const [look, setLook] = useState<Theme>(theme);
   const canvas = useRef<HTMLCanvasElement>(null);
   const holder = useRef<HTMLDivElement>(null);
   const map = useRef<GameMap | null>(null);
-  const [chase, setChase] = useState(true);
+  const [chase, setChase] = useState(!compact);
   const chasing = useRef(chase);
   chasing.current = chase;
   const center = session.game?.center;
@@ -47,7 +50,7 @@ export function Field({ session }: { session: Session }) {
     let gone = false;
     const resize = () => !chasing.current && map.current?.fit();
     void import('./map').then(({ createMap }) => {
-      if (!gone && holder.current) map.current = createMap(holder.current, center, radius, INSETS, { tilt: true, touch: true, built: session.game?.built });
+      if (!gone && holder.current) map.current = createMap(holder.current, center, radius, INSETS, { tilt: true, touch: !compact, built: session.game?.built });
       if (!gone && !chasing.current) map.current?.overview();
     });
     window.addEventListener('resize', resize);
@@ -340,6 +343,7 @@ export function Field({ session }: { session: Session }) {
     <div className="field">
       <div ref={holder} className="map" />
       <canvas ref={canvas} />
+      {!compact && (
       <div className="map-tools">
         {center && (
           <button
@@ -368,6 +372,7 @@ export function Field({ session }: { session: Session }) {
         </button>
         {center && <SatelliteButton className="glass" onChange={() => map.current?.restyle()} />}
       </div>
+      )}
     </div>
   );
 }

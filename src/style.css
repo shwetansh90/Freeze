@@ -176,3 +176,20 @@ i.red { background: var(--hunter); box-shadow: 0 0 8px #ff3d6888; }
 .game[data-look='day'] .meter i { background: #ffffff; }
 .game[data-look='day'] .meter.danger i { background: #0b2233; }
 .game[data-look='day'] .lids-text { color: #eef1f8; }
+
+.preview { display: grid; gap: 10px; margin-top: 8px; }
+.preview h2 { font-size: 18px; }
+.preview-screen { position: relative; isolation: isolate; height: min(62vh, 440px); border-radius: 26px; overflow: hidden; border: 1px solid var(--line-strong); background: #0a0f1c; box-shadow: 0 24px 60px -30px #000; }
+.preview-screen .field .maplibregl-ctrl-bottom-right { top: auto; bottom: 0; }
+.preview-wait { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); }
+.preview-tag, .preview-coins { position: absolute; z-index: 4; top: 12px; padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #0d1220d9; border: 1px solid var(--line-strong); }
+.preview-tag { left: 12px; }
+.preview-coins { right: 12px; display: inline-flex; align-items: center; gap: 6px; }
+.preview-caption { position: absolute; z-index: 4; left: 12px; right: 12px; bottom: 12px; padding: 12px 16px; border-radius: 18px; background: #0d1220e6; border: 1px solid var(--line-strong); display: grid; gap: 2px; transition: background .3s, border-color .3s; }
+.preview-caption b { font-size: 20px; letter-spacing: .02em; text-transform: uppercase; }
+.preview-caption span { font-size: 13px; color: var(--muted); }
+.preview-caption.walk { border-color: var(--ember); } .preview-caption.walk b { color: var(--ember); }
+.preview-caption.freeze, .preview-caption.gone { border-color: var(--ice); } .preview-caption.freeze b, .preview-caption.gone b { color: var(--ice); }
+.preview-steps { display: flex; gap: 8px; list-style: none; padding: 0; margin: 0; }
+.preview-steps li { flex: 1; text-align: center; padding: 7px 0; border-radius: 999px; font-size: 13px; font-weight: 700; color: var(--muted); border: 1px solid var(--line); transition: all .3s; }
+.preview-steps li.on { color: var(--ink, #fff); border-color: var(--ice); background: #7fd8ff1f; }

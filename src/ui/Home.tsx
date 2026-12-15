@@ -1,4 +1,5 @@
 import { loadSeat, bestScore } from '../storage';
+import { Preview } from './Preview';
 import { Arrow, Logo, SoundButton } from './icons';
 
 type Props = {
@@ -55,6 +56,8 @@ export function Home(p: Props) {
         Try the demo <Arrow />
       </button>
       <p className="hint">3 minutes, no walking. Arrow keys or the stick.</p>
+
+      <Preview />
 
       <section className="card">
         <h2>Play outside</h2>
