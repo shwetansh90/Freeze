@@ -24,8 +24,8 @@ export const theme = (): Theme => {
 };
 export const saveTheme = (t: Theme) => localStorage.setItem('blink:theme', JSON.stringify(t));
 
-/** A quiet map is the default; satellite is one tap away. */
-export const wantsSatellite = () => read<boolean>(localStorage, 'blink:satellite') ?? false;
+/** Satellite with 3D buildings is the default; the plain map is one tap away. */
+export const wantsSatellite = () => read<boolean>(localStorage, 'blink:satellite') ?? true;
 export const saveSatellite = (on: boolean) => localStorage.setItem('blink:satellite', JSON.stringify(on));
 
 export function saveScore(coins: number) {

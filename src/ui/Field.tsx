@@ -98,14 +98,54 @@ export function Field({ session }: { session: Session }) {
       };
       const scale = Math.abs(project({ x: 10, y: 0 }).x - project({ x: 0, y: 0 }).x) / 10;
 
-      const circle = (p: Point, r: number) => {
+      const lift = map.current ? 18 : 0;
+      const above = (p: Point) => {
         const s = project(p);
+        return { x: s.x, y: s.y - lift };
+      };
+      const circle = (p: Point, r: number) => {
+        const s = above(p);
         g.beginPath();
         g.arc(s.x, s.y, Math.max(0, r), 0, Math.PI * 2);
       };
+      /** A circle of `metres` lying on the ground. */
+      const ground = (p: Point, metres: number) => {
+        g.beginPath();
+        for (let i = 0; i <= 56; i++) {
+          const a = (i / 56) * Math.PI * 2;
+          const s = project({ x: p.x + Math.cos(a) * metres, y: p.y + Math.sin(a) * metres });
+          if (i) g.lineTo(s.x, s.y);
+          else g.moveTo(s.x, s.y);
+        }
+        g.closePath();
+      };
+      /** Shadow and stem that pin a floating marker to the ground. */
+      const pin = (p: Point, color: string) => {
+        if (!lift) return;
+        const s = project(p);
+        g.fillStyle = 'rgba(0,0,0,.4)';
+        g.beginPath();
+        g.ellipse(s.x, s.y, 9, 4.5, 0, 0, Math.PI * 2);
+        g.fill();
+        g.strokeStyle = color;
+        g.lineWidth = 2.5;
+        g.beginPath();
+        g.moveTo(s.x, s.y);
+        g.lineTo(s.x, s.y - lift);
+        g.stroke();
+      };
+      const area = (p: Point, metres: number, color: string, dash: number[] = [], line = 2) => {
+        g.save();
+        g.strokeStyle = color;
+        g.lineWidth = line;
+        g.setLineDash(dash);
+        ground(p, metres);
+        g.stroke();
+        g.restore();
+      };
       const dot = (p: Point, r: number, color: string, halo = false) => {
         if (halo) {
-          const s = project(p);
+          const s = above(p);
           g.drawImage(glow(color), s.x - r * 3, s.y - r * 3, r * 6, r * 6);
         }
         g.fillStyle = color;
@@ -122,7 +162,7 @@ export function Field({ session }: { session: Session }) {
         g.restore();
       };
       const label = (p: Point, text: string) => {
-        const s = project(p);
+        const s = above(p);
         g.font = '600 12px "Space Grotesk", sans-serif';
         const w = g.measureText(text).width + 14;
         g.fillStyle = COLORS.label;
@@ -136,9 +176,9 @@ export function Field({ session }: { session: Session }) {
 
       // Play area: faint fill and a slowly turning dashed edge.
       g.fillStyle = `rgba(${COLORS.area},.05)`;
-      circle({ x: 0, y: 0 }, radius * scale);
+      ground({ x: 0, y: 0 }, radius);
       g.fill();
-      for (const share of [0.33, 0.66]) ring({ x: 0, y: 0 }, radius * scale * share, `rgba(${COLORS.area},.2)`, [], 1);
+      for (const share of [0.33, 0.66]) area({ x: 0, y: 0 }, radius * share, `rgba(${COLORS.area},.35)`, [], 1);
       // The radar sweep.
       if (g.createConicGradient) {
         const c = project({ x: 0, y: 0 });
@@ -147,14 +187,14 @@ export function Field({ session }: { session: Session }) {
         sweep.addColorStop(0.82, `rgba(${COLORS.area},0)`);
         sweep.addColorStop(1, `rgba(${COLORS.area},.22)`);
         g.fillStyle = sweep;
-        circle({ x: 0, y: 0 }, radius * scale);
+        ground({ x: 0, y: 0 }, radius);
         g.fill();
       }
-      ring({ x: 0, y: 0 }, radius * scale, `rgba(${COLORS.area},.75)`, [7, 9]);
+      area({ x: 0, y: 0 }, radius, `rgba(${COLORS.area},.95)`, [9, 8], 3);
 
       // Hunters are triangles, you are an arrow, runners are circles.
       const shape = (p: Point, points: number[][], color: string, turn = 0) => {
-        const s = project(p);
+        const s = above(p);
         g.save();
         g.translate(s.x, s.y);
         g.rotate(turn);
@@ -171,15 +211,26 @@ export function Field({ session }: { session: Session }) {
       };
 
       // Coins are small diamonds, so they are never mistaken for players.
-      g.fillStyle = COLORS.coin;
       for (const coin of session.coins) {
         const s = project(coin.at);
+        // Coins hover and spin.
+        const y = s.y - (map.current ? 9 + Math.sin(time / 380 + coin.n) * 2 : 0);
+        const wide = 2 + Math.abs(Math.cos(time / 420 + coin.n)) * 5;
+        g.fillStyle = 'rgba(0,0,0,.35)';
         g.beginPath();
-        g.moveTo(s.x, s.y - 6);
-        g.lineTo(s.x + 5, s.y);
-        g.lineTo(s.x, s.y + 6);
-        g.lineTo(s.x - 5, s.y);
+        g.ellipse(s.x, s.y, 4.5, 2, 0, 0, Math.PI * 2);
         g.fill();
+        g.fillStyle = COLORS.coin;
+        g.strokeStyle = '#ffffffcc';
+        g.lineWidth = 1;
+        g.beginPath();
+        g.moveTo(s.x, y - 8);
+        g.lineTo(s.x + wide, y);
+        g.lineTo(s.x, y + 8);
+        g.lineTo(s.x - wide, y);
+        g.closePath();
+        g.fill();
+        g.stroke();
       }
 
       const visible = session.visible;
@@ -197,9 +248,10 @@ export function Field({ session }: { session: Session }) {
         const at = ease(p.id, p.seen!);
         if (p.role === 'hunter') {
           g.fillStyle = `${COLORS.hunter}1f`;
-          circle(at, CATCH_RADIUS * scale);
+          ground(at, CATCH_RADIUS);
           g.fill();
-          ring(at, CATCH_RADIUS * scale, `${COLORS.hunter}b3`);
+          area(at, CATCH_RADIUS, `${COLORS.hunter}e6`);
+          pin(at, COLORS.hunter);
           shape(at, [[0, -12], [11, 8], [-11, 8]], COLORS.hunter);
         } else {
           const tail = tails.get(p.id) ?? [];
@@ -210,6 +262,7 @@ export function Field({ session }: { session: Session }) {
             dot(spot, 4, COLORS.ember);
           });
           g.globalAlpha = 1;
+          pin(at, COLORS.ember);
           dot(at, 8, COLORS.ember, true);
         }
         if (named.includes(p)) label(at, p.name);
@@ -218,7 +271,8 @@ export function Field({ session }: { session: Session }) {
       const me = ease('me', session.me.position);
       const hunting = session.self.role === 'hunter';
       const color = hunting ? COLORS.hunter : session.hidden ? COLORS.ice : COLORS.ember;
-      if (hunting) ring(me, CATCH_RADIUS * scale, `${COLORS.hunter}b3`);
+      if (hunting) area(me, CATCH_RADIUS, `${COLORS.hunter}e6`);
+      pin(me, color);
       if (session.hidden) ring(me, 19, COLORS.ice, [3, 5]);
       else {
         const wave = (time / 900) % 1;
@@ -229,7 +283,7 @@ export function Field({ session }: { session: Session }) {
       // The countdown to vanishing, drawn as a closing arc.
       const left = session.hideIn;
       if (left !== null) {
-        const s = project(me);
+        const s = above(me);
         g.strokeStyle = COLORS.ice;
         g.lineWidth = 4;
         g.lineCap = 'round';

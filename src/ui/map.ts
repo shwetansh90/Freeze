@@ -4,6 +4,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { toLatLng, type LatLng } from '../sensors/sensors';
 import { theme, wantsSatellite } from '../storage';
+import { addBuildings } from './buildings';
 
 maplibregl.setWorkerUrl(workerUrl);
 
@@ -11,8 +12,8 @@ const STREETS = {
   day: 'https://tiles.openfreemap.org/styles/positron',
   night: 'https://tiles.openfreemap.org/styles/dark',
 };
-// Aerial photos, dimmed a little so the dots stay easy to see.
-const SATELLITE: maplibregl.StyleSpecification = {
+// Aerial photos, toned to match the time of day.
+const satellite = (night: boolean): maplibregl.StyleSpecification => ({
   version: 8,
   sources: {
     imagery: {
@@ -23,9 +24,20 @@ const SATELLITE: maplibregl.StyleSpecification = {
       attribution: 'Imagery © Esri, Maxar, Earthstar Geographics',
     },
   },
-  layers: [{ id: 'imagery', type: 'raster', source: 'imagery', paint: { 'raster-brightness-max': 0.7, 'raster-saturation': -0.2 } }],
-};
-const chosenStyle = () => (wantsSatellite() ? SATELLITE : STREETS[theme()]);
+  layers: [
+    { id: 'ground', type: 'background', paint: { 'background-color': night ? '#05080f' : '#c9d6dd' } },
+    {
+      id: 'imagery',
+      type: 'raster',
+      source: 'imagery',
+      paint: night
+        ? { 'raster-brightness-max': 0.38, 'raster-saturation': -0.45 }
+        : { 'raster-brightness-max': 0.92, 'raster-saturation': 0.05, 'raster-contrast': 0.08 },
+    },
+  ],
+});
+const chosenStyle = () => (wantsSatellite() ? satellite(theme() === 'night') : STREETS[theme()]);
+const TILT = 55;
 
 export type Insets = { top: number; bottom: number; left: number; right: number };
 
@@ -36,23 +48,29 @@ export function boundsOf(center: LatLng, radius: number): [[number, number], [nu
   return [[a.lng, a.lat], [b.lng, b.lat]];
 }
 
-export function createMap(container: HTMLElement, center: LatLng, radius: number, padding: Insets) {
+export function createMap(container: HTMLElement, center: LatLng, radius: number, padding: Insets, tilt = true) {
   const map = new maplibregl.Map({
     container,
     style: chosenStyle(),
     bounds: boundsOf(center, radius),
     fitBoundsOptions: { padding },
     interactive: false,
+    maxPitch: 60,
     attributionControl: { compact: true },
   });
   // The credit stays one tap away instead of covering the screen.
   map.once('load', () => container.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'));
+  map.on('style.load', () => void addBuildings(map, theme()));
+  // The camera swings down into the scene, once.
+  if (tilt) map.once('load', () => map.easeTo({ pitch: TILT, duration: 1600 }));
   const fit = (nextRadius = radius) => {
     radius = nextRadius;
     map.resize();
     map.fitBounds(boundsOf(center, radius), { animate: false, padding });
+    if (tilt) map.setPitch(TILT);
   };
-  const restyle = () => map.setStyle(chosenStyle());
+  // A full reload of the style, so the buildings are added again.
+  const restyle = () => map.setStyle(chosenStyle(), { diff: false });
   return { map, fit, restyle };
 }
 

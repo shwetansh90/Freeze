@@ -15,7 +15,7 @@ export function AreaMap({ center, radius }: { center: LatLng; radius: number }) 
   useEffect(() => {
     let gone = false;
     void import('./map').then(({ createMap }) => {
-      if (!gone && holder.current) map.current = createMap(holder.current, center, size.current, NONE);
+      if (!gone && holder.current) map.current = createMap(holder.current, center, size.current, NONE, false) // flat, so the drawn ring is true;
     });
     return () => {
       gone = true;
