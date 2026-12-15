@@ -8,8 +8,8 @@ import type { GameMap, Insets } from './map';
 import { SatelliteButton } from './SatelliteButton';
 
 const PALETTE = {
-  day: { ember: '#d9660f', ice: '#1579b5', hunter: '#d92d55', coin: '#d99500', edge: '#ffffff', area: '21,121,181', label: '#ffffffee', ink: '#0b2233' },
-  night: { ember: '#ff7a2f', ice: '#7fd8ff', hunter: '#ff3d68', coin: '#ffd54a', edge: '#05080f', area: '127,216,255', label: '#080b14d1', ink: '#eef1f8' },
+  day: { ember: '#d9660f', cream: '#0b101c', hunter: '#d92d55', coin: '#d99500', edge: '#ffffff', area: '217,102,15', label: '#ffffffee', ink: '#0b101c' },
+  night: { ember: '#ff7a2f', cream: '#fff1e3', hunter: '#ff3d68', coin: '#ffd54a', edge: '#05080f', area: '255,122,47', label: '#0b101cd1', ink: '#f6f1ea' },
 };
 const FULL: Insets = { top: 120, bottom: 220, left: 14, right: 14 };
 const COMPACT: Insets = { top: 30, bottom: 70, left: 10, right: 10 };
@@ -290,7 +290,7 @@ export function Field({ session, compact = false }: { session: Session; compact?
 
       const me = ease('me', session.me.position);
       const hunting = session.self.role === 'hunter';
-      const color = hunting ? COLORS.hunter : session.hidden ? COLORS.ice : COLORS.ember;
+      const color = hunting ? COLORS.hunter : session.hidden ? COLORS.cream : COLORS.ember;
       if (hunting) area(me, CATCH_RADIUS, `${COLORS.hunter}e6`);
       // The camera turns only while you are really walking, so GPS wobble cannot spin it.
       from ??= session.me.position;
@@ -313,7 +313,7 @@ export function Field({ session, compact = false }: { session: Session; compact?
       g.fill();
       g.stroke();
       if (session.hidden) {
-        area(me, 2.6, COLORS.ice, [3, 5]);
+        area(me, 2.6, COLORS.cream, [3, 5]);
         g.globalAlpha = 0.5;
       } else {
         const wave = (time / 900) % 1;
@@ -327,7 +327,7 @@ export function Field({ session, compact = false }: { session: Session; compact?
       const left = session.hideIn;
       if (left !== null) {
         const s = project(me);
-        g.strokeStyle = COLORS.ice;
+        g.strokeStyle = COLORS.cream;
         g.lineWidth = 4;
         g.lineCap = 'round';
         g.beginPath();

@@ -3,7 +3,7 @@ import type { Session, TrailPoint } from '../engine/session';
 import { saveScore } from '../storage';
 import { Avatar } from './Lobby';
 
-const PATHS = ['#ff7a2f', '#ff3d68', '#9b8cff', '#5fe0a0', '#ffd54a', '#57c7ff', '#ff8fd0', '#c9e265'];
+const PATHS = ['#ff7a2f', '#ff3d68', '#9b8cff', '#5fe0a0', '#ffd54a', '#fff1e3', '#ff8fd0', '#c9e265'];
 
 export function Results({ session, solo, onDone }: { session: Session; solo: boolean; onDone: () => void }) {
   const ranked = [...session.players.values()].sort((a, b) => b.coins - a.coins);
@@ -99,7 +99,7 @@ function Replay({ session, run }: { session: Session; run: number }) {
     const draw = (now: number) => {
       const done = Math.min(1, (now - begin) / 6000);
       g.clearRect(0, 0, el.width, el.height);
-      g.strokeStyle = 'rgba(127,216,255,.35)';
+      g.strokeStyle = 'rgba(255,122,47,.4)';
       g.setLineDash([10, 12]);
       g.lineWidth = 2;
       g.beginPath();
@@ -116,7 +116,7 @@ function Replay({ session, run }: { session: Session; run: number }) {
         g.beginPath();
         points.slice(0, count).forEach((p, i) => (i ? g.lineTo(...at(p)) : g.moveTo(...at(p))));
         g.stroke();
-        g.strokeStyle = '#7fd8ff';
+        g.strokeStyle = '#fff1e3';
         g.lineWidth = 2;
         for (let i = 0; i < count; i++) {
           if (!points[i][2]) continue;

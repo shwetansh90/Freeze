@@ -86,8 +86,8 @@ export function Game({ session, sensors, onQuit }: { session: Session; sensors: 
       <div className="banners" role="status">
         {leaving && <p className="banner danger">Tap ✕ again to leave the game</p>}
         {!hunter && starting && <p className="banner">Spread out! Hunters wake in {Math.ceil(session.headStartLeft)}</p>}
-        {!hunter && !starting && blink.on && <p className="banner ice">THE BLINK · run now! {Math.ceil(blink.endsIn)}</p>}
-        {!starting && !blink.on && blink.startsIn < 10 && <p className="banner ice">The Blink in {Math.ceil(blink.startsIn)}</p>}
+        {!hunter && !starting && blink.on && <p className="banner cream">THE BLINK · run now! {Math.ceil(blink.endsIn)}</p>}
+        {!starting && !blink.on && blink.startsIn < 10 && <p className="banner cream">The Blink in {Math.ceil(blink.startsIn)}</p>}
         {!hunter && near !== null && near < 25 && !starting && <p className="banner danger">Hunter {Math.round(near)} m away</p>}
         {outside && <p className="banner danger">Outside the area: you stay visible</p>}
         {session.me.accuracy > 20 && <p className="banner">Weak GPS: catching is paused</p>}

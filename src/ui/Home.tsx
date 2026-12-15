@@ -104,8 +104,8 @@ export function Home(p: Props) {
         </article>
         <article>
           <svg viewBox="0 0 80 56" aria-hidden="true">
-            <circle cx="40" cy="28" r="20" fill="none" stroke="#7fd8ff" strokeWidth="2.500" strokeDasharray="4 6" />
-            <circle cx="40" cy="28" r="8" fill="#7fd8ff" />
+            <circle cx="40" cy="28" r="20" fill="none" stroke="#fff1e3" strokeWidth="2.500" strokeDasharray="4 6" />
+            <circle cx="40" cy="28" r="8" fill="#fff1e3" />
           </svg>
           <h3>Freeze</h3>
           <p>3 seconds and you’re gone.</p>

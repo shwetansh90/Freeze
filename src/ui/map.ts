@@ -43,7 +43,7 @@ const satellite = (night: boolean): maplibregl.StyleSpecification => ({
     },
   },
   layers: [
-    { id: 'ground', type: 'background', paint: { 'background-color': night ? '#05080f' : '#c9d6dd' } },
+    { id: 'ground', type: 'background', paint: { 'background-color': night ? '#0b101c' : '#d8d2c8' } },
     {
       id: 'imagery',
       type: 'raster',
