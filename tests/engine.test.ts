@@ -214,14 +214,67 @@ describe('walking detector', () => {
   it('tells walking from standing', () => {
     const d = new WalkDetector();
     for (let i = 0; i < 20; i++) d.addSample(i / 20, 9.8);
-    expect(d.isWalking({ x: 0, y: 0 })).toBe(false);
+    expect(d.isWalking({ x: 0, y: 0 }, 0.9, 3)).toBe(false);
     for (let i = 0; i < 20; i++) d.addSample(1 + i / 20, i % 2 ? 13 : 7);
-    expect(d.isWalking({ x: 0, y: 0 })).toBe(true);
+    expect(d.isWalking({ x: 0, y: 0 }, 2, 3)).toBe(true);
   });
 
   it('reveals someone who drifts while the phone reads still', () => {
     const d = new WalkDetector();
-    expect(d.isWalking({ x: 0, y: 0 })).toBe(false);
-    expect(d.isWalking({ x: 12, y: 0 })).toBe(true);
+    expect(d.isWalking({ x: 0, y: 0 }, 0, 3)).toBe(false);
+    expect(d.isWalking({ x: 30, y: 0 }, 1, 3)).toBe(true);
   });
 });
+
+describe('standing still on a real phone', () => {
+  const shake = (d: WalkDetector, from: number, walking: boolean) => {
+    for (let i = 0; i < 20; i++) d.addSample(from + i / 20, walking ? (i % 2 ? 13 : 7) : 9.8);
+  };
+
+  it('stays still while GPS catches up after you stop', () => {
+    const d = new WalkDetector();
+    shake(d, 0, false);
+    // Phone GPS lags: the dot keeps sliding 10 m over the next few seconds.
+    for (let t = 1; t <= 8; t++) expect(d.isWalking({ x: Math.min(14, t * 2), y: 0 }, t, 8)).toBe(false);
+  });
+
+  it('recovers after a GPS jump instead of staying visible for good', () => {
+    const d = new WalkDetector();
+    shake(d, 0, false);
+    d.isWalking({ x: 0, y: 0 }, 1, 5);
+    expect(d.isWalking({ x: 30, y: 0 }, 2, 5)).toBe(true);
+    for (let t = 3; t < 7; t++) d.isWalking({ x: 30, y: 0 }, t, 5);
+    expect(d.isWalking({ x: 30, y: 0 }, 8, 5)).toBe(false);
+  });
+
+  it('ignores the position it had before the game had a centre', () => {
+    const d = new WalkDetector();
+    shake(d, 0, false);
+    d.isWalking(null, 1, 5); // still in the waiting room
+    expect(d.isWalking({ x: 40, y: 25 }, 2, 5)).toBe(false);
+  });
+});
+
+describe('a group on real phones', () => {
+  const lobby = () => {
+    const hub = new LocalHub();
+    const make = (id: string, host = false) =>
+      new Session({ id, name: id, transport: hub.join(), sendEvery: 1, catchAfter: 5, host });
+    return { host: make('a', true), b: make('b'), c: make('c') };
+  };
+
+  it('drops players the server no longer has, so no ghosts join the game', () => {
+    const { host } = lobby();
+    host.receive({ type: 'roster', ids: ['a', 'c'] });
+    expect([...host.players.keys()].sort()).toEqual(['a', 'c']);
+  });
+
+  it('forgets “host left” when the host comes back', () => {
+    const { b } = lobby();
+    b.receive({ type: 'bye', id: 'a' });
+    expect(b.hostLeft).toBe(true);
+    b.receive({ type: 'hello', id: 'a', name: 'a', reply: false, host: true });
+    expect(b.hostLeft).toBe(false);
+  });
+});
+

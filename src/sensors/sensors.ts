@@ -66,6 +66,7 @@ export class PhoneSensors implements Sensors {
   accuracy = 999;
   private watch = 0;
   private detector = new WalkDetector();
+  private walking = false;
   private motion = (e: DeviceMotionEvent) => {
     const a = e.accelerationIncludingGravity;
     if (a?.x != null && a.y != null && a.z != null) {
@@ -85,12 +86,13 @@ export class PhoneSensors implements Sensors {
     await new Promise<void>((resolve, reject) => {
       sensors.watch = navigator.geolocation.watchPosition(
         (p) => {
-          sensors.here = { lat: p.coords.latitude, lng: p.coords.longitude };
+          const next = { lat: p.coords.latitude, lng: p.coords.longitude };
+          sensors.here = sensors.settle(next);
           sensors.accuracy = p.coords.accuracy;
           resolve();
         },
         () => reject(new Error('Location access is needed to play outside.')),
-        { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 },
+        { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 },
       );
     }).catch((error) => {
       sensors.stop();
@@ -99,9 +101,19 @@ export class PhoneSensors implements Sensors {
     return sensors;
   }
 
+  /** Steadies the dot: follow quickly while walking, barely move while standing. */
+  private settle(next: LatLng): LatLng {
+    const was = this.here;
+    if (!was) return next;
+    const jump = toMetres(was, next);
+    const weight = Math.hypot(jump.x, jump.y) > 25 ? 1 : this.walking ? 0.7 : 0.25;
+    return { lat: was.lat + (next.lat - was.lat) * weight, lng: was.lng + (next.lng - was.lng) * weight };
+  }
+
   read(_dt: number, center?: LatLng): Input {
-    const position = center && this.here ? toMetres(center, this.here) : { x: 0, y: 0 };
-    return { position, accuracy: this.accuracy, walking: this.detector.isWalking(position) };
+    const position = center && this.here ? toMetres(center, this.here) : null;
+    this.walking = this.detector.isWalking(position, performance.now() / 1000, this.accuracy);
+    return { position: position ?? { x: 0, y: 0 }, accuracy: this.accuracy, walking: this.walking };
   }
 
   stop() {

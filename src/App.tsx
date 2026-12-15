@@ -111,8 +111,10 @@ export function App() {
         quit();
         setError(reason);
       });
-      const session = new Session({ id: seat.id, name: codename([]), transport, sendEvery: 3, catchAfter: 5, host: seat.host });
+      const session = new Session({ id: seat.id, name: codename([]), transport, sendEvery: 1, catchAfter: 5, host: seat.host });
       run.current = { session, sensors, bots: [], release: await keepAwake() };
+      // Lets the browser tests read what each tab knows. Not in the published build.
+      if (import.meta.env.DEV) Object.assign(window, { __blink: session });
       saveSeat(seat);
       setHost(seat.host);
       setCode(joinCode);

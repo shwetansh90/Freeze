@@ -68,3 +68,10 @@ def leave(code, player_id, connection):
         return False
     seat.filter(game__started_at__isnull=True).delete()
     return True
+
+
+def lobby(code):
+    """Who is in the waiting room, or None once the game has started."""
+    if Game.objects.filter(code=code, started_at__isnull=False).exists():
+        return None
+    return list(Participant.objects.filter(game__code=code).values_list('player_id', flat=True))

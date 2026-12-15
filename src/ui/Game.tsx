@@ -15,7 +15,7 @@ function status(session: Session) {
   return {
     tone: 'moving',
     title: 'MOVING',
-    hint: left !== null ? `Hold still… vanishing in ${Math.ceil(left)}` : 'The hunters can see you',
+    hint: left !== null ? `Hold still… vanishing in ${Math.ceil(left)}` : 'Hold your phone steady to vanish',
   };
 }
 

@@ -9,6 +9,24 @@ import { SatelliteButton } from './SatelliteButton';
 const COLORS = { ember: '#ff7a2f', ice: '#7fd8ff', hunter: '#ff3d68', coin: '#ffd54a' };
 const INSETS: Insets = { top: 120, bottom: 220, left: 14, right: 14 };
 
+const glows = new Map<string, HTMLCanvasElement>();
+/** A soft halo drawn once per colour; blurring on every frame stutters on phones. */
+function glow(color: string) {
+  let image = glows.get(color);
+  if (!image) {
+    image = document.createElement('canvas');
+    image.width = image.height = 64;
+    const g = image.getContext('2d')!;
+    const fade = g.createRadialGradient(32, 32, 6, 32, 32, 32);
+    fade.addColorStop(0, `${color}88`);
+    fade.addColorStop(1, `${color}00`);
+    g.fillStyle = fade;
+    g.fillRect(0, 0, 64, 64);
+    glows.set(color, image);
+  }
+  return image;
+}
+
 export function Field({ session }: { session: Session }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const holder = useRef<HTMLDivElement>(null);
@@ -36,9 +54,11 @@ export function Field({ session }: { session: Session }) {
     const el = canvas.current!;
     const g = el.getContext('2d')!;
     const shown = new Map<string, Point>(); // drawn positions, eased so dots glide
+    let step = 0; // share of the remaining distance to cover this frame
+    let last = 0;
     const ease = (id: string, to: Point) => {
       const from = shown.get(id) ?? to;
-      const next = { x: from.x + (to.x - from.x) * 0.18, y: from.y + (to.y - from.y) * 0.18 };
+      const next = { x: from.x + (to.x - from.x) * step, y: from.y + (to.y - from.y) * step };
       shown.set(id, next);
       return next;
     };
@@ -46,7 +66,9 @@ export function Field({ session }: { session: Session }) {
 
     const draw = (time: number) => {
       request = requestAnimationFrame(draw);
-      const ratio = window.devicePixelRatio || 1;
+      step = 1 - Math.exp(-Math.min(100, time - last) / 350);
+      last = time;
+      const ratio = Math.min(2, window.devicePixelRatio || 1);
       const width = el.clientWidth;
       const height = el.clientHeight;
       if (el.width !== Math.round(width * ratio) || el.height !== Math.round(height * ratio)) {
@@ -72,14 +94,14 @@ export function Field({ session }: { session: Session }) {
         g.beginPath();
         g.arc(s.x, s.y, Math.max(0, r), 0, Math.PI * 2);
       };
-      const dot = (p: Point, r: number, color: string, glow = 0) => {
-        g.save();
-        g.shadowColor = color;
-        g.shadowBlur = glow;
+      const dot = (p: Point, r: number, color: string, halo = false) => {
+        if (halo) {
+          const s = project(p);
+          g.drawImage(glow(color), s.x - r * 3, s.y - r * 3, r * 6, r * 6);
+        }
         g.fillStyle = color;
         circle(p, r);
         g.fill();
-        g.restore();
       };
       const ring = (p: Point, r: number, color: string, dash: number[] = [], line = 2) => {
         g.save();
@@ -111,21 +133,30 @@ export function Field({ session }: { session: Session }) {
       ring({ x: 0, y: 0 }, radius * scale, 'rgba(127,216,255,.5)', [7, 9]);
       g.lineDashOffset = 0;
 
-      const pulse = 1 + Math.sin(time / 260) * 0.16;
+      // Coins are small diamonds, so they are never mistaken for players.
+      g.fillStyle = COLORS.coin;
       for (const coin of session.coins) {
-        dot(coin.at, 6 * pulse, COLORS.coin, 16);
-        dot(coin.at, 2.200, '#8a6b00');
+        const s = project(coin.at);
+        g.beginPath();
+        g.moveTo(s.x, s.y - 6);
+        g.lineTo(s.x + 5, s.y);
+        g.lineTo(s.x, s.y + 6);
+        g.lineTo(s.x - 5, s.y);
+        g.fill();
       }
 
-      for (const p of session.visible) {
+      const visible = session.visible;
+      // A vanished player is forgotten, so they reappear where they are, not where they were.
+      for (const id of shown.keys()) if (id !== 'me' && !visible.some((p) => p.id === id)) shown.delete(id);
+      for (const p of visible) {
         const at = ease(p.id, p.seen!);
         if (p.role === 'hunter') {
           g.fillStyle = 'rgba(255,61,104,.12)';
           circle(at, CATCH_RADIUS * scale);
           g.fill();
           ring(at, CATCH_RADIUS * scale, 'rgba(255,61,104,.7)');
-          dot(at, 9, COLORS.hunter, 22);
-        } else dot(at, 8, COLORS.ember, 16);
+          dot(at, 9, COLORS.hunter, true);
+        } else dot(at, 8, COLORS.ember, true);
         label(at, p.name);
       }
 
@@ -151,7 +182,7 @@ export function Field({ session }: { session: Session }) {
         g.arc(s.x, s.y, 19, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - left / 3));
         g.stroke();
       }
-      dot(me, 10, color, 24);
+      dot(me, 10, color, true);
       dot(me, 3.5, '#fff');
     };
     request = requestAnimationFrame(draw);

@@ -9,12 +9,16 @@ ORIGIN = [(b'origin', b'http://localhost:5173')]
 
 
 class LiveGameTests(TransactionTestCase):
-    async def phone(self, player_id, code='ABC234', secret=None):
+    async def phone(self, player_id, code='ABC234', secret=None, waiting=True):
         socket = WebsocketCommunicator(application, f'/ws/games/{code}/', headers=ORIGIN)
         connected, _ = await socket.connect()
         self.assertTrue(connected)
         await socket.send_json_to({'to': 'all', 'secret': secret or player_id,
                                    'message': {'type': 'hello', 'id': player_id, 'name': player_id, 'reply': False}})
+        if waiting:  # in the waiting room the server first says who is there
+            frame = await socket.receive_json_from()
+            self.assertEqual(frame['type'], 'roster')
+            self.assertIn(player_id, frame['ids'])
         return socket
 
     async def start(self, host, hunters):
@@ -72,7 +76,7 @@ class LiveGameTests(TransactionTestCase):
         await two.send_json_to({'to': 'all', 'message': {'type': 'caught', 'id': 'a', 'coins': 0, 'role': 'out'}})
         self.assertTrue(await one.receive_nothing())
 
-        thief = await self.phone('a', secret='wrong')
+        thief = await self.phone('a', secret='wrong', waiting=False)
         self.assertEqual((await thief.receive_json_from())['type'], 'refused')
         await one.disconnect()
         await two.disconnect()
@@ -86,7 +90,7 @@ class LiveGameTests(TransactionTestCase):
         self.assertEqual(await Participant.objects.acount(), 1)
 
         await self.start(host, ['a'])
-        late = await self.phone('c')
+        late = await self.phone('c', waiting=False)
         self.assertEqual((await late.receive_json_from())['reason'], 'That game has already started.')
         await host.disconnect()
 

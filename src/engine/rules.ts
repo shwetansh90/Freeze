@@ -24,8 +24,8 @@ export const COIN_RADIUS = 6;
 export const BLINK_SECONDS = 15;
 export const RESPAWN_SECONDS = 60;
 export const MAX_ACCURACY = 20;
-export const STALE_HUNTER = 10;
-export const VISIBLE_FOR = 7;
+export const STALE_HUNTER = 6;
+export const VISIBLE_FOR = 4;
 
 export function setupFor(players: number) {
   if (players <= 6) return { hunters: 1, radius: 60, headStart: 30 };
@@ -33,7 +33,7 @@ export function setupFor(players: number) {
   return { hunters: 3, radius: 250, headStart: 60 };
 }
 
-export const coinTarget = (players: number) => Math.max(12, players * 2);
+export const coinTarget = (players: number) => Math.max(6, players + 3);
 
 export const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 

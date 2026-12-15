@@ -18,7 +18,8 @@ export async function connect(code: string, secret: string, onRefused: (reason: 
     new Promise<void>((resolve, reject) => {
       socket = new WebSocket(`${server}/ws/games/${code}/`);
       socket.onopen = () => {
-        if (hello) write({ to: 'all', message: hello, secret });
+        // A fresh hello, so everyone answers and this phone catches up.
+        if (hello) write({ to: 'all', message: { ...hello, reply: false }, secret });
         if (isHunter) write({ join: 'hunters' });
         resolve();
       };

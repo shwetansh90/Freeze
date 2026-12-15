@@ -72,6 +72,9 @@ class GameConsumer(AsyncJsonWebsocketConsumer):
             self.code, player_id, secret, str(message['name'])[:40], self.channel_name)
         self.player_id = player_id
         await self.channel_layer.group_add(self.everyone, self.channel_name)
+        ids = await database_sync_to_async(store.lobby)(self.code)
+        if ids is not None:
+            await self.send_json({'type': 'roster', 'ids': ids})
         await self.relay(self.everyone, message)
 
     async def record(self, kind, message):

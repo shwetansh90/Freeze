@@ -9,6 +9,8 @@ export type Message =
   | { type: 'over'; id: string; winner: 'hunters' | 'coins' }
   // Sent after the game so everyone can watch everyone's path. Never stored.
   | { type: 'trail'; id: string; points: TrailPoint[] }
+  // From the server: who is really in the waiting room.
+  | { type: 'roster'; ids: string[] }
   // Puts a phone that dropped out back into the running game.
   | {
       type: 'resume';

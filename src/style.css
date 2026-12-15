@@ -118,7 +118,7 @@ i.red { background: var(--hunter); box-shadow: 0 0 8px #ff3d6888; }
 .field canvas { z-index: 2; }
 .field .maplibregl-ctrl-bottom-right { top: 66px; bottom: auto; z-index: 3; opacity: .7; }
 .vignette { position: absolute; inset: 0; z-index: 3; pointer-events: none; box-shadow: inset 0 0 90px color-mix(in srgb, var(--tone) 50%, transparent); transition: box-shadow .35s; }
-.glass { background: #0d1220d9; border: 1px solid var(--line-strong); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+.glass { background: #0d1220d9; border: 1px solid var(--line-strong); }
 .hud { position: absolute; z-index: 6; top: max(12px, env(safe-area-inset-top)); left: 12px; right: 12px; max-width: 440px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .scores { display: flex; align-items: center; gap: 18px; height: 48px; padding: 0 20px; border-radius: 999px; font-weight: 700; }
 .scores span { display: inline-flex; align-items: center; gap: 7px; }

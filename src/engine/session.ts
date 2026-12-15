@@ -306,6 +306,11 @@ export class Session {
       if (p) p.coins = m.coins;
       return;
     }
+    if (m.type === 'roster') {
+      // Anyone who left while this phone was offline must not be started as a ghost.
+      if (!this.game) for (const id of this.players.keys()) if (id !== this.id && !m.ids.includes(id)) this.players.delete(id);
+      return;
+    }
     if (m.id === this.id) return;
     if (m.type === 'bye') {
       const gone = this.players.get(m.id);
@@ -323,15 +328,17 @@ export class Session {
     if (m.type === 'hello') {
       // Someone arriving after the start is not part of this game.
       if (!p && this.game) return;
-      const isNew = !p;
       if (!p) this.players.set(m.id, this.blank(m.id, m.name));
       else {
         // Codenames are fixed once a game starts, even if a returning phone offers a new one.
         if (!this.game) p.name = m.name;
         p.away = null;
       }
-      if (m.host) this.hostId = m.id;
-      if (isNew && !m.reply) this.hello(true);
+      if (m.host) {
+        this.hostId = m.id;
+        this.hostLeft = false;
+      }
+      if (!m.reply) this.hello(true);
       if (this.game && !m.reply && !this.over) {
         this.opts.transport.send({
           type: 'resume',
