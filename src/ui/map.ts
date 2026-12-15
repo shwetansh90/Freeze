@@ -92,7 +92,7 @@ export function createMap(container: HTMLElement, center: LatLng, radius: number
   });
   // The credit stays one tap away instead of covering the screen.
   map.once('load', () => container.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'));
-  map.on('style.load', () => void addScenery(map, theme(), () => built));
+  map.on('style.load', () => void addScenery(map, theme(), () => built, center));
 
   const fit = (nextRadius = radius) => {
     radius = nextRadius;
