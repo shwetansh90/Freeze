@@ -3,6 +3,8 @@ import type { Session } from '../engine/session';
 import { SimSensors, type Sensors } from '../sensors/sensors';
 import { theme } from '../storage';
 import { Field } from './Field';
+import { Score, moodFor, type Scene } from './score';
+import { context, isMuted } from './sound';
 import { Close, SoundButton } from './icons';
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -31,6 +33,17 @@ export function Game({ session, sensors, onQuit }: { session: Session; sensors: 
   const outside = Math.hypot(session.me.position.x, session.me.position.y) > (session.game?.radius ?? Infinity);
   const catching = session.catchProgress;
   const left = session.hideIn;
+
+  // The soundtrack follows what is happening. It starts with the game and stops when you leave.
+  const scene = useRef<Scene | undefined>(undefined);
+  scene.current = { moving: session.me.walking, hidden: session.hidden, role, near, catching, blink: blink.on };
+  useEffect(() => {
+    const audio = context();
+    if (!audio) return;
+    const score = new Score(audio);
+    score.start(() => moodFor(scene.current!), isMuted);
+    return () => score.stop();
+  }, []);
 
   const [leaving, setLeaving] = useState(false);
   useEffect(() => {

@@ -11,6 +11,8 @@ export function toggleMuted() {
   return muted;
 }
 
+export const context = () => audio;
+
 /** Call from a tap so browsers allow sound. */
 export function unlockSound() {
   audio ??= new AudioContext();
