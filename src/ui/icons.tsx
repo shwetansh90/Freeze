@@ -16,12 +16,12 @@ export const Shuffle = () => <Icon><path d="M4 7h3c5 0 5 10 10 10h3M4 17h3c2 0 3
 export const Logo = ({ size = 26 }: { size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
     <rect width="64" height="64" rx="14" fill="#ff7a2f" />
-    <g transform="translate(32 32) scale(0.74) translate(-32 -32)" fill="none" stroke="#0b101c" strokeLinecap="round">
+    <g transform="translate(32 32) scale(0.58) translate(-32 -32)" fill="none" stroke="#0b101c" strokeLinecap="round">
       <circle cx="32" cy="32" r="27" strokeWidth="1.6" strokeDasharray="0.6 6" opacity=".35" />
       <circle cx="32" cy="32" r="20" strokeWidth="2" strokeDasharray="1.2 5" opacity=".6" />
       <circle cx="32" cy="32" r="13.5" strokeWidth="2.6" strokeDasharray="2.2 4.2" />
     </g>
-    <circle transform="translate(32 32) scale(0.74) translate(-32 -32)" cx="32" cy="32" r="7" fill="#fff" />
+    <circle transform="translate(32 32) scale(0.58) translate(-32 -32)" cx="32" cy="32" r="7" fill="#fff" />
   </svg>
 );
 
