@@ -32,7 +32,7 @@ const BLOCKS: { name?: string; floors: number; ring: XY[]; solar?: boolean }[] =
   { name: 'Hostel Block 1', floors: 7, ring: [[-60, 104.6], [-59.4, 132.8], [-47.4, 132.3], [-47.9, 104.1]] },
   { name: 'Hostel Block 2', floors: 7, ring: box(-67, 28, -45, 96) },
   { name: 'Hostel Block 3', floors: 7, ring: box(-65, -63, -40, 19) },
-  { name: 'Hostel Block 5', floors: 7, ring: [[57.6, -7.7], [62.3, -7.7], [62.3, -1.9], [68.5, -1.9], [68.5, 16.4], [92.6, 15.8], [92.1, -52.1], [57.1, -51.6]] },
+  { name: 'Hostel Block 4', floors: 7, ring: box(52, -149, 70, -74) },
   { name: 'Sports Block', floors: 3, ring: [[103.5, 34.1], [104.1, 25.8], [100.4, 25.8], [99.9, 48.2], [97.3, 48.2], [97.3, 52.9], [84.7, 52.4], [84.7, 59.2], [108.2, 59.7], [108.8, 34.1]] },
   { floors: 3, ring: box(60, 24, 97, 52), solar: true },
 ];
@@ -88,13 +88,44 @@ export const rooftops = () =>
   );
 
 export const names = () =>
-  collection(
-    BLOCKS.filter((b) => b.name).map((b) => ({
+  collection([
+    ...BLOCKS.filter((b) => b.name).map((b) => ({
       type: 'Feature' as const,
       properties: { name: b.name },
       geometry: { type: 'Point' as const, coordinates: lngLat(centre(b.ring)) },
     })),
-  );
+    ...([['Tennis courts', 66, -18], ['Basketball courts', 84, -18], ['Football ground', 89.5, 99]] as const).map(([name, e, n]) => ({
+      type: 'Feature' as const,
+      properties: { name },
+      geometry: { type: 'Point' as const, coordinates: lngLat([e, n]) },
+    })),
+  ]);
+
+/** Two tennis courts (west) and two basketball courts (east), each running north to south. */
+export function courts() {
+  const features: GeoJSON.Feature[] = [];
+  const line = (points: XY[]): GeoJSON.Feature => ({ type: 'Feature', properties: { kind: 'line' }, geometry: { type: 'LineString', coordinates: points.map(lngLat) } });
+  const area = (ring: XY[], color: string): GeoJSON.Feature => polygon(ring, { kind: 'area', color });
+  const rect = (e: number, n: number, w: number, l: number): XY[] => box(e - w / 2, n - l / 2, e + w / 2, n + l / 2);
+  const outline = (ring: XY[]) => line([...ring, ring[0]]);
+  features.push(area(box(57, -52, 93, 16), '#6f7782'));
+  for (const n of [-35, -1]) {
+    // Tennis: 10.97 by 23.77 m, net across the middle, service boxes 6.4 m either side.
+    features.push(area(rect(66, n, 16, 30), '#4f8f62'), area(rect(66, n, 10.97, 23.77), '#3a74b8'), outline(rect(66, n, 10.97, 23.77)));
+    features.push(line([[60, n], [72, n]]), line([[60.5, n - 6.4], [71.5, n - 6.4]]), line([[60.5, n + 6.4], [71.5, n + 6.4]]), line([[66, n - 6.4], [66, n + 6.4]]));
+    // Basketball: 15 by 28 m, a key and a hoop at each end.
+    features.push(area(rect(84, n, 15, 28), '#c4553a'), outline(rect(84, n, 15, 28)), line([[76.5, n], [91.5, n]]));
+    features.push(line(Array.from({ length: 21 }, (_, i): XY => [84 + Math.cos((i / 20) * Math.PI * 2) * 1.8, n + Math.sin((i / 20) * Math.PI * 2) * 1.8])));
+    for (const end of [-1, 1]) {
+      features.push(outline(rect(84, n + end * 11.05, 4.9, 5.8)));
+      features.push(polygon(box(83.1, n + end * 14.9, 84.9, n + end * 15.05), { kind: 'prop', base: 2.9, height: 3.9, color: '#e8eef5' }));
+      features.push(polygon(box(83.85, n + end * 15.2, 84.15, n + end * 15.5), { kind: 'prop', base: 0, height: 3, color: '#222a33' }));
+    }
+    // The net.
+    features.push(polygon(box(60.2, n - 0.05, 71.8, n + 0.05), { kind: 'prop', base: 0, height: 1, color: '#f4f4f4' }));
+  }
+  return collection(features);
+}
 
 export function pitch() {
   const { e1, n1, e2, n2 } = PITCH;

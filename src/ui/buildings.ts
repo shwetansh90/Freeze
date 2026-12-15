@@ -6,7 +6,7 @@ import * as maplibregl from 'maplibre-gl';
 import { Protocol } from 'pmtiles';
 import type { Built } from '../engine/session';
 import type { Theme } from '../storage';
-import { REPLACED, blocks, names, onCampus, pitch, rooftops, trees } from './campus';
+import { REPLACED, blocks, courts, names, onCampus, pitch, rooftops, trees } from './campus';
 
 const HOST = 'https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com';
 const FALLBACK = '2026-11-18.0';
@@ -76,6 +76,11 @@ function addCampus(map: maplibregl.Map, look: Theme) {
   map.addSource('campus-pitch', { type: 'geojson', data: pitch() });
   map.addLayer({ id: 'pitch', type: 'fill', source: 'campus-pitch', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': night ? '#143d24' : '#4f9a4a', 'fill-opacity': 0.9 } });
   map.addLayer({ id: 'pitch-lines', type: 'line', source: 'campus-pitch', filter: ['==', ['geometry-type'], 'LineString'], paint: { 'line-color': '#fff', 'line-opacity': night ? 0.45 : 0.9, 'line-width': 1.6 } });
+
+  map.addSource('campus-courts', { type: 'geojson', data: courts() });
+  map.addLayer({ id: 'courts', type: 'fill', source: 'campus-courts', filter: ['==', ['get', 'kind'], 'area'], paint: { 'fill-color': ['get', 'color'], 'fill-opacity': night ? 0.75 : 0.95 } });
+  map.addLayer({ id: 'court-lines', type: 'line', source: 'campus-courts', filter: ['==', ['get', 'kind'], 'line'], paint: { 'line-color': '#fff', 'line-width': 1.4, 'line-opacity': night ? 0.6 : 1 } });
+  map.addLayer({ id: 'court-props', type: 'fill-extrusion', source: 'campus-courts', filter: ['==', ['get', 'kind'], 'prop'], paint: { 'fill-extrusion-color': ['get', 'color'], 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-height': ['get', 'height'] } });
 
   map.addSource('campus', { type: 'geojson', data: blocks() });
   map.addLayer({ id: 'campus-shadow', type: 'fill', source: 'campus', paint: { 'fill-color': '#000', 'fill-opacity': LOOKS[look].shade, 'fill-translate': [14, 11], 'fill-translate-anchor': 'map' } });
