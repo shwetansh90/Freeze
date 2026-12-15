@@ -1,4 +1,5 @@
 // Small things remembered on this phone only.
+import type { Built } from './engine/session';
 const read = <T>(store: Storage, key: string): T | null => {
   try {
     return JSON.parse(store.getItem(key) ?? 'null') as T | null;
@@ -25,6 +26,10 @@ export const theme = (): Theme => {
 export const saveTheme = (t: Theme) => localStorage.setItem('blink:theme', JSON.stringify(t));
 
 /** Satellite with 3D buildings is the default; the plain map is one tap away. */
+/** Buildings this phone's owner has added, anywhere in the world. */
+export const savedBuildings = () => read<Built[]>(localStorage, 'blink:built') ?? [];
+export const saveBuildings = (built: Built[]) => localStorage.setItem('blink:built', JSON.stringify(built));
+
 export const wantsSatellite = () => read<boolean>(localStorage, 'blink:satellite') ?? true;
 export const saveSatellite = (on: boolean) => localStorage.setItem('blink:satellite', JSON.stringify(on));
 

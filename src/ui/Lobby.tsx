@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { MAX_PLAYERS, MODES, codename, setupFor, type ModeId } from '../engine/rules';
-import type { Session } from '../engine/session';
+import { MAX_BUILT, type Built, type Session } from '../engine/session';
+import { saveBuildings, savedBuildings } from '../storage';
+import { BuildEditor } from './BuildEditor';
 import type { LatLng } from '../sensors/sensors';
 import { AreaMap } from './AreaMap';
 import { Back, Link, Shuffle, SoundButton } from './icons';
@@ -19,7 +21,7 @@ type Props = {
   code: string;
   host: boolean;
   here: LatLng | null;
-  onStart: (mode: ModeId, radius: number) => void;
+  onStart: (mode: ModeId, radius: number, built: Built[]) => void;
   onLeave: () => void;
 };
 
@@ -31,6 +33,14 @@ export function Lobby({ session, code, host, here, onStart, onLeave }: Props) {
   const setup = setupFor(players.length);
   const radius = picked ?? setup.radius;
   const names = players.map((p) => p.name);
+  const [built, setBuiltState] = useState<Built[]>(savedBuildings);
+  const [editing, setEditing] = useState(false);
+  const setBuilt = (next: Built[]) => {
+    saveBuildings(next);
+    setBuiltState(next);
+  };
+  // Only the buildings around this game are sent to the others.
+  const nearby = here ? built.filter((b) => Math.abs(b.ring[0][1] - here.lat) < 0.006 && Math.abs(b.ring[0][0] - here.lng) < 0.007) : [];
 
   const invite = async () => {
     const url = `${location.origin}/?code=${code}`;
@@ -90,7 +100,13 @@ export function Lobby({ session, code, host, here, onStart, onLeave }: Props) {
             <h2>
               Play area <span>{setup.hunters} hunter{setup.hunters > 1 ? 's' : ''} to start</span>
             </h2>
-            {here && <AreaMap center={here} radius={radius} />}
+            {here && <AreaMap center={here} radius={radius} built={built} />}
+            {here && (
+              <button type="button" className="chip" onClick={() => setEditing(true)}>
+                Add a new building{nearby.length > 0 && ` · ${nearby.length} added`}
+              </button>
+            )}
+            {here && editing && <BuildEditor center={here} radius={radius} built={built} onChange={setBuilt} onClose={() => setEditing(false)} />}
             <div className="chips">
               <button className={picked === null ? 'chip on' : 'chip'} onClick={() => setPicked(null)}>
                 Auto
@@ -119,7 +135,7 @@ export function Lobby({ session, code, host, here, onStart, onLeave }: Props) {
           </section>
 
           <div className="dock">
-            <button className="button primary" disabled={players.length < 2 || !here} onClick={() => onStart(mode, radius)}>
+            <button className="button primary" disabled={players.length < 2 || !here} onClick={() => onStart(mode, radius, nearby.slice(-MAX_BUILT))}>
               {players.length < 2 ? 'Waiting for a friend…' : 'Start game'}
             </button>
           </div>

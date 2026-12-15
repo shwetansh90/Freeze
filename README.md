@@ -8,6 +8,8 @@ stands still for 3 seconds disappears from the hunters' map.
 
 ## Features
 - 2 to 20 players, game codes and invite links, a unique codename for each player
+- Follow camera behind your player, or the whole area at a tap; 3D player figures
+- Hosts can trace new buildings the data does not have yet
 - Tilted satellite view with 3D buildings for any location (imagery © Esri; footprints © Overture Maps, Google, Microsoft, OpenStreetMap; heights are estimated)
 - Five timed modes from 10 minutes to an hour; the host sizes the play area on a map
 - **The Blink:** the hunters' screens go black at intervals

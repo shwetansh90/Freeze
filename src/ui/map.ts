@@ -4,7 +4,8 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { toLatLng, type LatLng } from '../sensors/sensors';
 import { theme, wantsSatellite } from '../storage';
-import { addBuildings } from './buildings';
+import { addScenery, setBuilt } from './buildings';
+import type { Built } from '../engine/session';
 
 maplibregl.setWorkerUrl(workerUrl);
 
@@ -48,30 +49,73 @@ export function boundsOf(center: LatLng, radius: number): [[number, number], [nu
   return [[a.lng, a.lat], [b.lng, b.lat]];
 }
 
-export function createMap(container: HTMLElement, center: LatLng, radius: number, padding: Insets, tilt = true) {
+type Options = {
+  /** Tilted 3D view; flat otherwise. */
+  tilt?: boolean;
+  /** Whether fingers can move the map. */
+  touch?: boolean;
+  /** Aerial photos even if the player prefers the plain map. */
+  photo?: boolean;
+  built?: Built[];
+};
+
+export function createMap(container: HTMLElement, center: LatLng, radius: number, padding: Insets, options: Options = {}) {
+  const { tilt = false, touch = false, photo = false } = options;
+  let built = options.built ?? [];
+  const style = () => (photo ? satellite(theme() === 'night') : chosenStyle());
   const map = new maplibregl.Map({
     container,
-    style: chosenStyle(),
+    style: style(),
     bounds: boundsOf(center, radius),
     fitBoundsOptions: { padding },
-    interactive: false,
-    maxPitch: 60,
+    interactive: touch,
+    maxPitch: 65,
     attributionControl: { compact: true },
   });
   // The credit stays one tap away instead of covering the screen.
   map.once('load', () => container.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'));
-  map.on('style.load', () => void addBuildings(map, theme()));
-  // The camera swings down into the scene, once.
-  if (tilt) map.once('load', () => map.easeTo({ pitch: TILT, duration: 1600 }));
+  map.on('style.load', () => void addScenery(map, theme(), () => built));
+
   const fit = (nextRadius = radius) => {
     radius = nextRadius;
     map.resize();
+    map.jumpTo({ bearing: 0, pitch: 0, padding: { top: 0, bottom: 0, left: 0, right: 0 } });
     map.fitBounds(boundsOf(center, radius), { animate: false, padding });
     if (tilt) map.setPitch(TILT);
   };
+
+  const gestures = () => [map.dragPan, map.dragRotate, map.scrollZoom, map.touchZoomRotate, map.touchPitch, map.doubleClickZoom];
+  let following = false;
+  /** Glide the camera to sit behind `at`, facing `bearing` degrees. `step` is 0 to 1. */
+  const follow = (at: LatLng, bearing: number, step: number) => {
+    if (!following) for (const g of gestures()) g.disable();
+    following = true;
+    const now = map.getCenter();
+    const turn = ((bearing - map.getBearing() + 540) % 360) - 180;
+    map.jumpTo({
+      center: [now.lng + (at.lng - now.lng) * step, now.lat + (at.lat - now.lat) * step],
+      bearing: map.getBearing() + turn * step * 0.5,
+      pitch: map.getPitch() + (62 - map.getPitch()) * step,
+      zoom: map.getZoom() + (18.3 - map.getZoom()) * step,
+      // Keeps you in the lower half, with the ground ahead in view.
+      padding: { top: container.clientHeight * 0.36, bottom: container.clientHeight * 0.18, left: 0, right: 0 },
+    });
+  };
+  const overview = () => {
+    following = false;
+    if (touch) for (const g of gestures()) g.enable();
+    fit();
+  };
+
   // A full reload of the style, so the buildings are added again.
-  const restyle = () => map.setStyle(chosenStyle(), { diff: false });
-  return { map, fit, restyle };
+  const restyle = () => map.setStyle(style(), { diff: false });
+  const update = (next: Built[]) => {
+    built = next;
+    setBuilt(map, built);
+  };
+  // The camera swings down into the scene, once.
+  if (tilt) map.once('load', () => !following && map.easeTo({ pitch: TILT, duration: 1600 }));
+  return { map, fit, follow, overview, restyle, update };
 }
 
 export type GameMap = ReturnType<typeof createMap>;

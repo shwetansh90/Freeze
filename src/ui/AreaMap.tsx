@@ -1,21 +1,24 @@
 // The host's preview of the play area: their surroundings with the boundary drawn on top.
 import { useEffect, useRef } from 'react';
+import type { Built } from '../engine/session';
 import type { LatLng } from '../sensors/sensors';
 import type { GameMap } from './map';
 import { SatelliteButton } from './SatelliteButton';
 
 const NONE = { top: 0, bottom: 0, left: 0, right: 0 };
 
-export function AreaMap({ center, radius }: { center: LatLng; radius: number }) {
+export function AreaMap({ center, radius, built }: { center: LatLng; radius: number; built: Built[] }) {
   const holder = useRef<HTMLDivElement>(null);
   const map = useRef<GameMap | null>(null);
   const size = useRef(radius);
   size.current = radius;
+  const added = useRef(built);
+  added.current = built;
 
   useEffect(() => {
     let gone = false;
     void import('./map').then(({ createMap }) => {
-      if (!gone && holder.current) map.current = createMap(holder.current, center, size.current, NONE, false) // flat, so the drawn ring is true;
+      if (!gone && holder.current) map.current = createMap(holder.current, center, size.current, NONE, { built: added.current }) // flat, so the drawn ring is true;
     });
     return () => {
       gone = true;
@@ -27,6 +30,7 @@ export function AreaMap({ center, radius }: { center: LatLng; radius: number }) 
   }, []);
 
   useEffect(() => map.current?.fit(radius), [radius]);
+  useEffect(() => map.current?.update(built), [built]);
 
   return (
     <figure className="area">

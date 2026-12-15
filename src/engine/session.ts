@@ -23,6 +23,12 @@ export type TrailPoint = [number, number, 0 | 1, 0 | 1];
 
 const AWAY_GRACE = 60;
 
+/** A building the host traced by hand: corners as [lng, lat]. */
+export type Built = { ring: [number, number][]; floors: number };
+// Small enough that the start message stays within the server's size limit.
+export const MAX_BUILT = 20;
+export const MAX_CORNERS = 10;
+
 export type Start = {
   seed: number;
   mode: ModeId;
@@ -31,6 +37,7 @@ export type Start = {
   hunters: string[];
   players: { id: string; name: string }[];
   center?: { lat: number; lng: number };
+  built?: Built[];
 };
 
 export type Input = { position: Point; accuracy: number; walking: boolean };
@@ -98,13 +105,13 @@ export class Session {
   }
 
   /** Host only: pick the hunters and tell everyone. */
-  start(mode: ModeId, seed: number, center?: { lat: number; lng: number }, radius?: number) {
+  start(mode: ModeId, seed: number, center?: { lat: number; lng: number }, radius?: number, built?: Built[]) {
     const players = [...this.players.values()].map(({ id, name }) => ({ id, name }));
     const setup = setupFor(players.length);
     const order = [...players].sort((a, b) => hash(a.id + seed) - hash(b.id + seed));
     const hunters = order.slice(0, Math.min(setup.hunters, players.length - 1)).map((p) => p.id);
     const area = radius ?? setup.radius;
-    const game: Start = { seed, mode, radius: area, headStart: area > 60 ? 60 : 30, hunters, players, center };
+    const game: Start = { seed, mode, radius: area, headStart: area > 60 ? 60 : 30, hunters, players, center, built };
     this.opts.transport.send({ type: 'start', game });
     this.begin(game);
   }

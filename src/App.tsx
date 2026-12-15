@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { HunterBot } from './bot/hunterBot';
 import { DEMO_MODE, codename, gameCode, type ModeId } from './engine/rules';
-import { Session, type Start } from './engine/session';
+import { Session, type Start, type Built } from './engine/session';
 import { LocalHub, type Transport } from './net/transport';
 import { connect } from './net/online';
 import { PhoneSensors, SimSensors, keepAwake, type Sensors } from './sensors/sensors';
@@ -122,9 +122,9 @@ export function App() {
       window.scrollTo(0, 0);
     });
 
-  const startGame = (mode: ModeId, radius: number) => {
+  const startGame = (mode: ModeId, radius: number, built: Built[]) => {
     const { session, sensors } = run.current!;
-    session.start(mode, Date.now() % 100000, (sensors as PhoneSensors).here!, radius);
+    session.start(mode, Date.now() % 100000, (sensors as PhoneSensors).here!, radius, built);
   };
 
   const r = run.current;
